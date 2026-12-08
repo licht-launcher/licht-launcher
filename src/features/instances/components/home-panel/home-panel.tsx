@@ -197,10 +197,7 @@ export function HomePanel({
             />
           </PageTransition>
         </TabsContent>
-        <TabsContent
-          value="screenshots"
-          className={homePanelStyles.tabContent}
-        >
+        <TabsContent value="screenshots" className={homePanelStyles.tabContent}>
           <PageTransition direction={tabDirection}>
             <ScreenshotsSection folder={folder} />
           </PageTransition>
