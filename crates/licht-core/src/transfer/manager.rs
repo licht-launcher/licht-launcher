@@ -111,6 +111,10 @@ impl DownloadManager {
         source: InstanceSource,
     ) -> Result<InstanceEntry> {
         self.accept_work()?;
+        let icon_url = match &source {
+            InstanceSource::Modpack { icon_url, .. } => icon_url.clone(),
+            _ => None,
+        };
         let settings = load_settings(&self.runtime.settings).await?;
         let root = self.runtime.game.instances_dir()?;
         let entry = create_pending_instance(
@@ -125,6 +129,14 @@ impl DownloadManager {
             .database
             .delete_modpack(&root, &entry.folder)
             .await?;
+        // Fetched now so the pack shows its icon while it waits in the queue.
+        if let Some(url) = &icon_url
+            && let Err(error) =
+                crate::download_instance_icon(&self.runtime.client, &root.join(&entry.folder), url)
+                    .await
+        {
+            tracing::warn!(error = %error, "instance icon download failed");
+        }
         self.start(&entry.folder, DownloadJobOperation::Install)
             .await?;
         Ok(entry)

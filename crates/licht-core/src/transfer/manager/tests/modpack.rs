@@ -822,3 +822,61 @@ async fn unlink_forgets_the_pack_when_no_task_is_running() {
     assert_eq!(unlinked.installation, None);
     fixture.close().await;
 }
+
+#[tokio::test]
+async fn a_store_pack_fetches_its_icon_before_it_waits_in_the_queue() {
+    let mut proxy = Server::new().await;
+    let fixture = Fixture::new("http://127.0.0.1:1").await;
+    let address = proxy
+        .url
+        .trim_start_matches("http://")
+        .trim_end_matches("/file")
+        .to_string();
+    let client = reqwest::Client::builder()
+        .proxy(reqwest::Proxy::all(format!("http://{address}")).expect("proxy"))
+        .build()
+        .expect("client");
+    let manager = fixture.manager_with(
+        |_, _, _| Box::pin(std::future::pending::<Result<()>>()),
+        client,
+    );
+    let creating = tokio::spawn({
+        let manager = manager.clone();
+        async move {
+            manager
+                .create(
+                    "Queued pack",
+                    InstanceSource::Modpack {
+                        source: crate::ModpackSource::Modrinth,
+                        project_id: "fo".into(),
+                        version_id: "v15".into(),
+                        icon_url: Some("https://cdn.modrinth.com/data/fo/icon.png".into()),
+                    },
+                )
+                .await
+        }
+    });
+
+    let icon = proxy.request().await;
+    assert!(
+        icon.headers.starts_with("CONNECT cdn.modrinth.com:443"),
+        "{}",
+        icon.headers
+    );
+    assert!(
+        manager.stored_jobs().await.expect("jobs").is_empty(),
+        "the icon is fetched before the job is queued"
+    );
+    icon.reply(502, "", b"", 0);
+    let entry = finish(creating)
+        .await
+        .expect("create task")
+        .expect("a failed icon does not stop the install");
+    assert_eq!(
+        manager.stored_jobs().await.expect("jobs")[0]
+            .instance_folder
+            .as_deref(),
+        Some(entry.folder.as_str())
+    );
+    fixture.close().await;
+}
