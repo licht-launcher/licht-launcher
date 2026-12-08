@@ -21,6 +21,7 @@ import type { InstanceContentUpdate } from "@/lib/generated/InstanceContentUpdat
 import type { InstanceEntry } from "@/lib/generated/InstanceEntry";
 import type { InstanceFsEntry } from "@/lib/generated/InstanceFsEntry";
 import type { InstancePlatform } from "@/lib/generated/InstancePlatform";
+import type { InstanceScreenshot } from "@/lib/generated/InstanceScreenshot";
 import type { InstanceSettings } from "@/lib/generated/InstanceSettings";
 import type { JavaDetections } from "@/lib/generated/JavaDetections";
 import type { JavaPaths } from "@/lib/generated/JavaPaths";
@@ -332,6 +333,13 @@ export function listInstanceEntries(
   relativePath: string,
 ): Promise<InstanceFsEntry[]> {
   return invoke("list_instance_entries", { folder, relativePath });
+}
+
+/** Images in the instance's `screenshots` folder, newest first. */
+export function listInstanceScreenshots(
+  folder: string,
+): Promise<InstanceScreenshot[]> {
+  return invoke("list_instance_screenshots", { folder });
 }
 
 export async function listInstanceContent(

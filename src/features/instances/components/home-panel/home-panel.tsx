@@ -3,6 +3,7 @@ import {
   EraserIcon,
   FolderIcon,
   FolderOpenIcon,
+  ImageIcon,
   SquareTerminalIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -27,13 +28,14 @@ import {
   FilesSection,
 } from "@/features/instances/sections/files-section";
 import { PlaySection } from "@/features/instances/sections/play-section";
+import { ScreenshotsSection } from "@/features/instances/sections/screenshots-section";
 import type { DownloadJobSnapshot } from "@/lib/generated/DownloadJobSnapshot";
 import type { DownloadProgress } from "@/lib/generated/DownloadProgress";
 import type { InstanceEntry } from "@/lib/generated/InstanceEntry";
 
 import { homePanelStyles } from "./home-panel.styles";
 
-const INSTANCE_TABS = ["content", "files", "console"];
+const INSTANCE_TABS = ["content", "files", "screenshots", "console"];
 
 export function HomePanel({
   instance,
@@ -124,6 +126,13 @@ export function HomePanel({
               Files
             </TabsTrigger>
             <TabsTrigger
+              value="screenshots"
+              className={homePanelStyles.tabsTrigger}
+            >
+              <ImageIcon aria-hidden className={homePanelStyles.tabIcon} />
+              Screenshots
+            </TabsTrigger>
+            <TabsTrigger
               value="console"
               className={homePanelStyles.tabsTrigger}
             >
@@ -152,13 +161,15 @@ export function HomePanel({
                   onSelectedChange={setLogLevels}
                 />
               </>
-            ) : tab === "files" ? (
+            ) : tab === "files" || tab === "screenshots" ? (
               <>
-                <FilesBreadcrumb
-                  folder={folder}
-                  relativePath={filesPath}
-                  onRelativePathChange={setFilesPath}
-                />
+                {tab === "files" ? (
+                  <FilesBreadcrumb
+                    folder={folder}
+                    relativePath={filesPath}
+                    onRelativePathChange={setFilesPath}
+                  />
+                ) : null}
                 <Button
                   type="button"
                   variant="outline"
@@ -184,6 +195,14 @@ export function HomePanel({
               relativePath={filesPath}
               onRelativePathChange={setFilesPath}
             />
+          </PageTransition>
+        </TabsContent>
+        <TabsContent
+          value="screenshots"
+          className={homePanelStyles.tabContent}
+        >
+          <PageTransition direction={tabDirection}>
+            <ScreenshotsSection folder={folder} />
           </PageTransition>
         </TabsContent>
         <TabsContent value="console" className={homePanelStyles.tabContent}>
