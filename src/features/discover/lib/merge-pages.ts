@@ -1,8 +1,8 @@
-import type { ModpackListItem } from "@/lib/generated/ModpackListItem";
-import type { ModpackSearchPage } from "@/lib/generated/ModpackSearchPage";
+import type { ProjectListItem } from "@/lib/generated/ProjectListItem";
+import type { ProjectSearchPage } from "@/lib/generated/ProjectSearchPage";
 
 /** Stable identity of a result across sources (ids only repeat across sources). */
-export function modpackKey(modpack: ModpackListItem): string {
+export function modpackKey(modpack: ProjectListItem): string {
   return `${modpack.source}:${modpack.id}`;
 }
 
@@ -11,10 +11,10 @@ export function modpackKey(modpack: ModpackListItem): string {
  * ranking shifts between requests; only its first appearance is kept.
  */
 export function mergeSearchPages(
-  pages: readonly ModpackSearchPage[],
-): ModpackListItem[] {
+  pages: readonly ProjectSearchPage[],
+): ProjectListItem[] {
   const seen = new Set<string>();
-  const items: ModpackListItem[] = [];
+  const items: ProjectListItem[] = [];
   for (const page of pages) {
     for (const item of page.items) {
       const key = modpackKey(item);

@@ -20,7 +20,7 @@ impl ModpackSource {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct ModpackListItem {
+pub struct ProjectListItem {
     pub id: String,
     pub source: ModpackSource,
     pub name: String,
@@ -34,17 +34,17 @@ pub struct ModpackListItem {
     /// Loaders the pack's files target, without repeats.
     pub loaders: Vec<ModpackLoader>,
     /// The pack's categories that match Licht's shared list, in source order.
-    pub categories: Vec<ModpackCategory>,
+    pub categories: Vec<ProjectCategory>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct ModpackVersionItem {
+pub struct ProjectVersionItem {
     pub id: String,
     pub name: String,
     pub game_versions: Vec<String>,
     pub loaders: Vec<ModpackLoader>,
-    pub version_type: ModpackVersionType,
+    pub version_type: ProjectVersionType,
     /// RFC 3339 UTC timestamp of the release, as reported by the source.
     pub published_at: Option<String>,
     #[ts(type = "number")]
@@ -54,7 +54,7 @@ pub struct ModpackVersionItem {
 /// Release channel of a pack version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub enum ModpackVersionType {
+pub enum ProjectVersionType {
     Release,
     Beta,
     Alpha,
@@ -63,8 +63,8 @@ pub enum ModpackVersionType {
 /// One page of the merged Modrinth + CurseForge modpack search.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct ModpackSearchPage {
-    pub items: Vec<ModpackListItem>,
+pub struct ProjectSearchPage {
+    pub items: Vec<ProjectListItem>,
     /// 1-based page number this result belongs to.
     pub page: u32,
     /// Number of pages the largest source can serve; `0` when nothing matched.
@@ -77,7 +77,7 @@ pub struct ModpackSearchPage {
 /// and every URL here is HTTPS.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct ModpackDetails {
+pub struct ProjectDetails {
     pub id: String,
     pub source: ModpackSource,
     pub name: String,
@@ -90,25 +90,25 @@ pub struct ModpackDetails {
     pub followers: Option<u64>,
     pub icon_url: Option<String>,
     /// The pack's categories that match Licht's shared list, in source order.
-    pub categories: Vec<ModpackCategory>,
+    pub categories: Vec<ProjectCategory>,
     pub loaders: Vec<ModpackLoader>,
     /// Minecraft versions the pack supports, newest first.
     pub game_versions: Vec<String>,
-    pub license: Option<ModpackLicense>,
+    pub license: Option<ProjectLicense>,
     /// RFC 3339 timestamp of the first release, as reported by the source.
     pub published_at: Option<String>,
     /// RFC 3339 timestamp of the last update, as reported by the source.
     pub updated_at: Option<String>,
     /// Images in the order the source lists them.
-    pub gallery: Vec<ModpackImage>,
+    pub gallery: Vec<ProjectImage>,
     pub project_url: Option<String>,
-    pub links: ModpackLinks,
+    pub links: ProjectLinks,
     pub description_html: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct ModpackLicense {
+pub struct ProjectLicense {
     pub name: String,
     pub url: Option<String>,
 }
@@ -116,7 +116,7 @@ pub struct ModpackLicense {
 /// Where to learn more about a pack, when the author provides it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct ModpackLinks {
+pub struct ProjectLinks {
     pub source: Option<String>,
     pub issues: Option<String>,
     pub wiki: Option<String>,
@@ -125,7 +125,7 @@ pub struct ModpackLinks {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct ModpackImage {
+pub struct ProjectImage {
     pub url: String,
     pub title: Option<String>,
 }
@@ -138,7 +138,7 @@ pub(crate) fn https_only(url: Option<String>) -> Option<String> {
 /// One source's slice of a search page, with that source's total hit count.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SourcePage {
-    pub(crate) items: Vec<ModpackListItem>,
+    pub(crate) items: Vec<ProjectListItem>,
     pub(crate) total: u64,
 }
 
@@ -159,7 +159,7 @@ impl ModpackLoader {
 /// Licht's shared category list; each source maps it to its own categories.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub enum ModpackCategory {
+pub enum ProjectCategory {
     Adventure,
     Challenging,
     Combat,
@@ -172,7 +172,7 @@ pub enum ModpackCategory {
     Technology,
 }
 
-impl ModpackCategory {
+impl ProjectCategory {
     pub const ALL: [Self; 10] = [
         Self::Adventure,
         Self::Challenging,
@@ -196,7 +196,7 @@ pub(crate) fn push_unique<T: PartialEq>(list: &mut Vec<T>, value: T) {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub enum ModpackSort {
+pub enum ProjectSort {
     #[default]
     Downloads,
     Updated,
@@ -206,19 +206,19 @@ pub enum ModpackSort {
 /// Optional narrowing of the merged modpack search. `None` means "any".
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct ModpackSearchFilters {
+pub struct ProjectSearchFilters {
     /// A Minecraft version id such as `1.20.1`.
     pub game_version: Option<String>,
     /// A pack matches when it supports any of these; empty means any loader.
     pub loaders: Vec<ModpackLoader>,
     /// A pack must have every one of these; empty means any category.
-    pub categories: Vec<ModpackCategory>,
+    pub categories: Vec<ProjectCategory>,
     /// Search only this source; `None` searches both.
     pub source: Option<ModpackSource>,
-    pub sort: ModpackSort,
+    pub sort: ProjectSort,
 }
 
-impl ModpackSearchFilters {
+impl ProjectSearchFilters {
     /// The game version without surrounding spaces, or `None` when blank.
     pub(crate) fn game_version(&self) -> Option<&str> {
         self.game_version

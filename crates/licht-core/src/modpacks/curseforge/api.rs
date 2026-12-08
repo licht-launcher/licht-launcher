@@ -7,8 +7,8 @@ use serde_json::Value;
 use super::{CLASS_ID, FILES_URL, MOD_URL};
 use crate::modpacks::description::sanitize_html;
 use crate::modpacks::types::{
-    ModpackCategory, ModpackDetails, ModpackImage, ModpackLinks, ModpackListItem, ModpackLoader,
-    ModpackSort, ModpackSource, ModpackVersionItem, ModpackVersionType, SourcePage, https_only,
+    ModpackLoader, ModpackSource, ProjectCategory, ProjectDetails, ProjectImage, ProjectLinks,
+    ProjectListItem, ProjectSort, ProjectVersionItem, ProjectVersionType, SourcePage, https_only,
     push_unique,
 };
 use crate::{CoreError, Result};
@@ -131,7 +131,7 @@ struct FileEntry {
 
 /// One page of `GET /v1/mods/{id}/files`, with the total file count.
 pub(super) struct FilesPage {
-    pub(super) items: Vec<ModpackVersionItem>,
+    pub(super) items: Vec<ProjectVersionItem>,
     pub(super) total: u64,
 }
 
@@ -229,7 +229,7 @@ pub(super) fn parse_search(body: &str) -> Result<SourcePage> {
                     push_unique(&mut categories, shared);
                 }
             }
-            ModpackListItem {
+            ProjectListItem {
                 id: hit.id.to_string(),
                 source: ModpackSource::Curseforge,
                 name: hit.name,
@@ -261,18 +261,18 @@ pub(super) fn parse_categories(body: &str) -> Result<HashMap<String, u64>> {
 }
 
 /// CurseForge's modpack category for each shared category; `None` when it has no match.
-pub(super) fn category_slug(category: ModpackCategory) -> Option<&'static str> {
+pub(super) fn category_slug(category: ProjectCategory) -> Option<&'static str> {
     match category {
-        ModpackCategory::Adventure => Some("adventure-and-rpg"),
-        ModpackCategory::Challenging => Some("hardcore"),
-        ModpackCategory::Combat => Some("combat-pvp"),
-        ModpackCategory::KitchenSink => Some("extra-large"),
-        ModpackCategory::Lightweight => Some("small-light"),
-        ModpackCategory::Magic => Some("magic"),
-        ModpackCategory::Multiplayer => Some("multiplayer"),
-        ModpackCategory::Optimization => None,
-        ModpackCategory::Quests => Some("quests"),
-        ModpackCategory::Technology => Some("tech"),
+        ProjectCategory::Adventure => Some("adventure-and-rpg"),
+        ProjectCategory::Challenging => Some("hardcore"),
+        ProjectCategory::Combat => Some("combat-pvp"),
+        ProjectCategory::KitchenSink => Some("extra-large"),
+        ProjectCategory::Lightweight => Some("small-light"),
+        ProjectCategory::Magic => Some("magic"),
+        ProjectCategory::Multiplayer => Some("multiplayer"),
+        ProjectCategory::Optimization => None,
+        ProjectCategory::Quests => Some("quests"),
+        ProjectCategory::Technology => Some("tech"),
     }
 }
 
@@ -293,8 +293,8 @@ fn loader_from_name(name: &str) -> Option<ModpackLoader> {
     }
 }
 
-fn shared_category(slug: &str) -> Option<ModpackCategory> {
-    ModpackCategory::ALL
+fn shared_category(slug: &str) -> Option<ProjectCategory> {
+    ProjectCategory::ALL
         .into_iter()
         .find(|shared| category_slug(*shared) == Some(slug))
 }
@@ -311,11 +311,11 @@ pub(super) fn mod_loader_type(loader: ModpackLoader) -> &'static str {
 
 /// `ModsSearchSortField` values. CurseForge has no text relevance sort, so
 /// relevance uses its popularity ranking.
-pub(super) fn sort_field(sort: ModpackSort) -> &'static str {
+pub(super) fn sort_field(sort: ProjectSort) -> &'static str {
     match sort {
-        ModpackSort::Downloads => "6",
-        ModpackSort::Updated => "3",
-        ModpackSort::Relevance => "2",
+        ProjectSort::Downloads => "6",
+        ProjectSort::Updated => "3",
+        ProjectSort::Relevance => "2",
     }
 }
 
@@ -333,7 +333,7 @@ pub(super) fn past_search_window() -> SourcePage {
 }
 
 /// Builds the store page from `GET /v1/mods/{id}` and `GET /v1/mods/{id}/description`.
-pub(super) fn parse_mod(mod_body: &str, description_body: &str) -> Result<ModpackDetails> {
+pub(super) fn parse_mod(mod_body: &str, description_body: &str) -> Result<ProjectDetails> {
     let parsed: ModResponse = serde_json::from_str(mod_body).map_err(CoreError::LoaderJson)?;
     let description: DescriptionResponse =
         serde_json::from_str(description_body).map_err(CoreError::LoaderJson)?;
@@ -368,7 +368,7 @@ pub(super) fn parse_mod(mod_body: &str, description_body: &str) -> Result<Modpac
         issues_url: None,
         source_url: None,
     });
-    Ok(ModpackDetails {
+    Ok(ProjectDetails {
         id: project.id.to_string(),
         source: ModpackSource::Curseforge,
         name: project.name,
@@ -391,13 +391,13 @@ pub(super) fn parse_mod(mod_body: &str, description_body: &str) -> Result<Modpac
             .screenshots
             .into_iter()
             .filter(|screenshot| screenshot.url.starts_with("https://"))
-            .map(|screenshot| ModpackImage {
+            .map(|screenshot| ProjectImage {
                 url: screenshot.url,
                 title: screenshot.title.filter(|title| !title.is_empty()),
             })
             .collect(),
         project_url: https_only(links.website_url),
-        links: ModpackLinks {
+        links: ProjectLinks {
             source: https_only(links.source_url),
             issues: https_only(links.issues_url),
             wiki: https_only(links.wiki_url),
@@ -443,7 +443,7 @@ pub(super) fn parse_versions(body: &str, pack_title: &str) -> Result<FilesPage> 
                     push_unique(&mut game_versions, entry.clone());
                 }
             }
-            ModpackVersionItem {
+            ProjectVersionItem {
                 id: file.id.to_string(),
                 name: if file.display_name.trim().is_empty() {
                     file.file_name
@@ -453,9 +453,9 @@ pub(super) fn parse_versions(body: &str, pack_title: &str) -> Result<FilesPage> 
                 game_versions,
                 loaders,
                 version_type: match file.release_type {
-                    Some(2) => ModpackVersionType::Beta,
-                    Some(3) => ModpackVersionType::Alpha,
-                    _ => ModpackVersionType::Release,
+                    Some(2) => ProjectVersionType::Beta,
+                    Some(3) => ProjectVersionType::Alpha,
+                    _ => ProjectVersionType::Release,
                 },
                 published_at: file.file_date,
                 downloads: file.download_count,
@@ -755,7 +755,7 @@ mod tests {
         );
         assert_eq!(
             page.items[0].categories,
-            vec![ModpackCategory::KitchenSink, ModpackCategory::Technology]
+            vec![ProjectCategory::KitchenSink, ProjectCategory::Technology]
         );
     }
 
@@ -771,12 +771,12 @@ mod tests {
 
     #[test]
     fn every_shared_category_but_optimization_has_a_curseforge_match() {
-        assert_eq!(category_slug(ModpackCategory::Technology), Some("tech"));
+        assert_eq!(category_slug(ProjectCategory::Technology), Some("tech"));
         assert_eq!(
-            category_slug(ModpackCategory::KitchenSink),
+            category_slug(ProjectCategory::KitchenSink),
             Some("extra-large")
         );
-        assert_eq!(category_slug(ModpackCategory::Optimization), None);
+        assert_eq!(category_slug(ProjectCategory::Optimization), None);
     }
 
     #[test]
@@ -835,7 +835,7 @@ mod tests {
         let details = parse_mod(project, description).expect("ok");
         assert_eq!(details.id, "381671");
         assert_eq!(details.author, "ATMTeam");
-        assert_eq!(details.categories, vec![ModpackCategory::KitchenSink]);
+        assert_eq!(details.categories, vec![ProjectCategory::KitchenSink]);
         assert_eq!(details.loaders, vec![ModpackLoader::Neoforge]);
         assert_eq!(details.game_versions, vec!["1.21.1", "1.20.1"]);
         assert_eq!(details.followers, None);
@@ -846,14 +846,14 @@ mod tests {
         );
         assert_eq!(
             details.gallery,
-            vec![ModpackImage {
+            vec![ProjectImage {
                 url: "https://media.forgecdn.net/s.png".into(),
                 title: Some("Spawn".into())
             }]
         );
         assert_eq!(
             details.links,
-            ModpackLinks {
+            ProjectLinks {
                 source: None,
                 issues: Some("https://github.com/AllTheMods/ATM-10/issues/".into()),
                 wiki: None,
@@ -887,7 +887,7 @@ mod tests {
         assert_eq!(first.name, "8.5");
         assert_eq!(first.game_versions, vec!["1.21.1"]);
         assert_eq!(first.loaders, vec![ModpackLoader::Neoforge]);
-        assert_eq!(first.version_type, ModpackVersionType::Release);
+        assert_eq!(first.version_type, ProjectVersionType::Release);
         assert_eq!(
             first.published_at.as_deref(),
             Some("2026-11-04T07:16:05.953Z")
@@ -895,8 +895,8 @@ mod tests {
         assert_eq!(first.downloads, 72327);
         assert_eq!(page.items[1].name, "beta.zip");
         assert_eq!(page.items[1].loaders, vec![ModpackLoader::Forge]);
-        assert_eq!(page.items[1].version_type, ModpackVersionType::Beta);
-        assert_eq!(page.items[2].version_type, ModpackVersionType::Alpha);
+        assert_eq!(page.items[1].version_type, ProjectVersionType::Beta);
+        assert_eq!(page.items[2].version_type, ProjectVersionType::Alpha);
         assert_eq!(page.items[3].name, "blank.zip");
     }
 

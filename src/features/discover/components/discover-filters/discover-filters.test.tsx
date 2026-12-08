@@ -5,13 +5,13 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { DiscoverFilters } from "@/features/discover/components/discover-filters";
 import { DEFAULT_SEARCH_FILTERS } from "@/features/discover/lib/discover-search";
-import type { ModpackSearchFilters } from "@/lib/generated/ModpackSearchFilters";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
+import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 function renderFilters(
-  filters: ModpackSearchFilters = DEFAULT_SEARCH_FILTERS,
+  filters: ProjectSearchFilters = DEFAULT_SEARCH_FILTERS,
   onChange = vi.fn(),
   sources: readonly ModpackSource[] = ["modrinth", "curseforge"],
 ) {

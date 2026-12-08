@@ -100,11 +100,12 @@ pub use loaders::{
     instance_platform, list_loader_builds, list_loader_versions,
 };
 pub use modpacks::{
-    CURSEFORGE_API_KEY_ENV, CURSEFORGE_INDEX_FILE, MODPACK_INDEX_FILE, ModpackCategory,
-    ModpackDetails, ModpackListItem, ModpackLoader, ModpackSearchFilters, ModpackSearchPage,
-    ModpackSort, ModpackSource, ModpackVersionItem, apply_mrpack_loader, available_modpack_sources,
-    create_instance_from_modpack, get_modpack, install_curseforge_files, install_mrpack_files,
-    list_modpack_versions, mrpack_download_tasks, refresh_linked_modpack_version, search_modpacks,
+    CURSEFORGE_API_KEY_ENV, CURSEFORGE_INDEX_FILE, MODPACK_INDEX_FILE, ModpackLoader,
+    ModpackSource, ProjectCategory, ProjectDetails, ProjectListItem, ProjectSearchFilters,
+    ProjectSearchPage, ProjectSort, ProjectVersionItem, apply_mrpack_loader,
+    available_modpack_sources, create_instance_from_modpack, get_project, install_curseforge_files,
+    install_mrpack_files, list_modpack_versions, mrpack_download_tasks,
+    refresh_linked_modpack_version, search_projects,
 };
 pub use natives::{NativeLibrary, create_natives_directory, extract_natives, native_libraries};
 pub use offline::{OfflineAccount, OfflineLaunch, offline_account, prepare_offline_launch};

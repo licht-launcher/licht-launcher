@@ -28,7 +28,7 @@ vi.mock("@/api/commands", () => ({
   listInstanceContent,
   removeInstanceContent: vi.fn(),
   setInstanceContentEnabled: vi.fn(),
-  getModpack: vi.fn(),
+  getProject: vi.fn(),
   listModpackVersions: vi.fn(),
 }));
 

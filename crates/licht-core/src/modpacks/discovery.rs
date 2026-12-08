@@ -3,8 +3,8 @@
 use reqwest::Client;
 
 use super::types::{
-    ModpackDetails, ModpackListItem, ModpackSearchFilters, ModpackSearchPage, ModpackSort,
-    ModpackSource, SourcePage,
+    ModpackSource, ProjectDetails, ProjectListItem, ProjectSearchFilters, ProjectSearchPage,
+    ProjectSort, SourcePage,
 };
 use super::{curseforge, modrinth};
 use crate::{CoreError, Result};
@@ -17,12 +17,12 @@ const PAGE_SIZE_PER_SOURCE: u32 = 10;
 ///
 /// Both sources are asked for the same 1-based `page`, and that page is ordered
 /// by `filters.sort`. The order is exact within a page, not across pages.
-pub async fn search_modpacks(
+pub async fn search_projects(
     client: &Client,
     query: &str,
     page: u32,
-    filters: &ModpackSearchFilters,
-) -> Result<ModpackSearchPage> {
+    filters: &ProjectSearchFilters,
+) -> Result<ProjectSearchPage> {
     if page == 0 {
         return Err(CoreError::ModpackMeta {
             detail: "search_page_zero".into(),
@@ -83,8 +83,8 @@ fn assemble_page(
     page: u32,
     modrinth: Option<Result<SourcePage>>,
     curseforge: SourceOutcome,
-    sort: ModpackSort,
-) -> Result<ModpackSearchPage> {
+    sort: ProjectSort,
+) -> Result<ProjectSearchPage> {
     let mut unavailable_sources = Vec::new();
     let mut sources = Vec::new();
     match modrinth {
@@ -103,7 +103,7 @@ fn assemble_page(
         SourceOutcome::Skipped => {}
         SourceOutcome::Failed => unavailable_sources.push(ModpackSource::Curseforge),
     }
-    Ok(ModpackSearchPage {
+    Ok(ProjectSearchPage {
         unavailable_sources,
         ..merge_search_pages(page, sources, sort)
     })
@@ -122,13 +122,13 @@ fn sources_offered(curseforge_configured: bool) -> Vec<ModpackSource> {
     sources
 }
 
-fn searches_modrinth(filters: &ModpackSearchFilters) -> bool {
+fn searches_modrinth(filters: &ProjectSearchFilters) -> bool {
     filters.source != Some(ModpackSource::Curseforge)
 }
 
 /// CurseForge sits out when another source was picked or it has no match for
 /// one of the chosen categories.
-fn searches_curseforge(filters: &ModpackSearchFilters) -> bool {
+fn searches_curseforge(filters: &ProjectSearchFilters) -> bool {
     filters.source != Some(ModpackSource::Modrinth)
         && filters
             .categories
@@ -136,18 +136,18 @@ fn searches_curseforge(filters: &ModpackSearchFilters) -> bool {
             .all(|category| curseforge::serves_category(*category))
 }
 
-fn merge_search_pages(page: u32, sources: Vec<SourcePage>, sort: ModpackSort) -> ModpackSearchPage {
+fn merge_search_pages(page: u32, sources: Vec<SourcePage>, sort: ProjectSort) -> ProjectSearchPage {
     let largest = sources.iter().map(|source| source.total).max().unwrap_or(0);
     let page_count = largest.div_ceil(u64::from(PAGE_SIZE_PER_SOURCE));
-    let lists: Vec<Vec<ModpackListItem>> = sources.into_iter().map(|source| source.items).collect();
+    let lists: Vec<Vec<ProjectListItem>> = sources.into_iter().map(|source| source.items).collect();
     let items = match sort {
-        ModpackSort::Downloads => {
-            let mut items: Vec<ModpackListItem> = lists.into_iter().flatten().collect();
+        ProjectSort::Downloads => {
+            let mut items: Vec<ProjectListItem> = lists.into_iter().flatten().collect();
             items.sort_by_key(|item| std::cmp::Reverse(item.downloads));
             items
         }
-        ModpackSort::Updated => {
-            let mut items: Vec<ModpackListItem> = lists.into_iter().flatten().collect();
+        ProjectSort::Updated => {
+            let mut items: Vec<ProjectListItem> = lists.into_iter().flatten().collect();
             // RFC 3339 UTC timestamps compare correctly as text (to the second);
             // items without a date go last because `None` sorts before `Some`.
             items.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
@@ -155,9 +155,9 @@ fn merge_search_pages(page: u32, sources: Vec<SourcePage>, sort: ModpackSort) ->
         }
         // Relevance scores are not comparable across sources, so take turns
         // and keep each source's own order.
-        ModpackSort::Relevance => interleave(lists),
+        ProjectSort::Relevance => interleave(lists),
     };
-    ModpackSearchPage {
+    ProjectSearchPage {
         items,
         page,
         page_count: u32::try_from(page_count).unwrap_or(u32::MAX),
@@ -165,7 +165,7 @@ fn merge_search_pages(page: u32, sources: Vec<SourcePage>, sort: ModpackSort) ->
     }
 }
 
-pub(in crate::modpacks) fn interleave(lists: Vec<Vec<ModpackListItem>>) -> Vec<ModpackListItem> {
+pub(in crate::modpacks) fn interleave(lists: Vec<Vec<ProjectListItem>>) -> Vec<ProjectListItem> {
     let mut iterators: Vec<_> = lists.into_iter().map(Vec::into_iter).collect();
     let mut items = Vec::new();
     loop {
@@ -180,11 +180,11 @@ pub(in crate::modpacks) fn interleave(lists: Vec<Vec<ModpackListItem>>) -> Vec<M
 }
 
 /// Store page data for one modpack, with its description already sanitized.
-pub async fn get_modpack(
+pub async fn get_project(
     client: &Client,
     source: ModpackSource,
     project_id: &str,
-) -> Result<ModpackDetails> {
+) -> Result<ProjectDetails> {
     match source {
         ModpackSource::Modrinth => modrinth::get_modrinth_project(client, project_id).await,
         ModpackSource::Curseforge => curseforge::get_curseforge_mod(client, project_id).await,
@@ -194,10 +194,10 @@ pub async fn get_modpack(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modpacks::types::ModpackCategory;
+    use crate::modpacks::types::ProjectCategory;
 
-    fn item(name: &str, source: ModpackSource, downloads: u64) -> ModpackListItem {
-        ModpackListItem {
+    fn item(name: &str, source: ModpackSource, downloads: u64) -> ProjectListItem {
+        ProjectListItem {
             id: name.into(),
             source,
             name: name.into(),
@@ -211,20 +211,20 @@ mod tests {
         }
     }
 
-    fn updated(name: &str, source: ModpackSource, at: Option<&str>) -> ModpackListItem {
-        ModpackListItem {
+    fn updated(name: &str, source: ModpackSource, at: Option<&str>) -> ProjectListItem {
+        ProjectListItem {
             updated_at: at.map(str::to_string),
             ..item(name, source, 0)
         }
     }
 
-    fn names(page: &ModpackSearchPage) -> Vec<&str> {
+    fn names(page: &ProjectSearchPage) -> Vec<&str> {
         page.items.iter().map(|item| item.name.as_str()).collect()
     }
 
     fn two_sources(
-        modrinth: Vec<ModpackListItem>,
-        curseforge: Vec<ModpackListItem>,
+        modrinth: Vec<ProjectListItem>,
+        curseforge: Vec<ProjectListItem>,
     ) -> Vec<SourcePage> {
         vec![
             SourcePage {
@@ -246,7 +246,7 @@ mod tests {
                 vec![item("a", ModpackSource::Modrinth, 5)],
                 vec![item("b", ModpackSource::Curseforge, 9)],
             ),
-            ModpackSort::Downloads,
+            ProjectSort::Downloads,
         );
         assert_eq!(names(&page), vec!["b", "a"]);
         assert_eq!(page.page, 2);
@@ -272,7 +272,7 @@ mod tests {
                     Some("2026-11-08T00:51:06.56Z"),
                 )],
             ),
-            ModpackSort::Updated,
+            ProjectSort::Updated,
         );
         assert_eq!(names(&page), vec!["new", "old", "undated"]);
     }
@@ -289,7 +289,7 @@ mod tests {
                 ],
                 vec![item("c1", ModpackSource::Curseforge, 9)],
             ),
-            ModpackSort::Relevance,
+            ProjectSort::Relevance,
         );
         assert_eq!(names(&page), vec!["m1", "c1", "m2", "m3"]);
     }
@@ -302,7 +302,7 @@ mod tests {
                 items: vec![],
                 total: 0,
             }],
-            ModpackSort::Downloads,
+            ProjectSort::Downloads,
         );
         assert!(page.items.is_empty());
         assert_eq!(page.page_count, 0);
@@ -310,33 +310,33 @@ mod tests {
 
     #[test]
     fn the_source_filter_picks_which_apis_are_searched() {
-        let both = ModpackSearchFilters::default();
+        let both = ProjectSearchFilters::default();
         assert!(searches_modrinth(&both) && searches_curseforge(&both));
 
-        let modrinth_only = ModpackSearchFilters {
+        let modrinth_only = ProjectSearchFilters {
             source: Some(ModpackSource::Modrinth),
-            ..ModpackSearchFilters::default()
+            ..ProjectSearchFilters::default()
         };
         assert!(searches_modrinth(&modrinth_only) && !searches_curseforge(&modrinth_only));
 
-        let curseforge_only = ModpackSearchFilters {
+        let curseforge_only = ProjectSearchFilters {
             source: Some(ModpackSource::Curseforge),
-            ..ModpackSearchFilters::default()
+            ..ProjectSearchFilters::default()
         };
         assert!(!searches_modrinth(&curseforge_only) && searches_curseforge(&curseforge_only));
     }
 
     #[test]
     fn a_category_curseforge_lacks_leaves_it_out() {
-        let with_optimization = ModpackSearchFilters {
-            categories: vec![ModpackCategory::Magic, ModpackCategory::Optimization],
-            ..ModpackSearchFilters::default()
+        let with_optimization = ProjectSearchFilters {
+            categories: vec![ProjectCategory::Magic, ProjectCategory::Optimization],
+            ..ProjectSearchFilters::default()
         };
         assert!(searches_modrinth(&with_optimization) && !searches_curseforge(&with_optimization));
 
-        let magic_and_tech = ModpackSearchFilters {
-            categories: vec![ModpackCategory::Magic, ModpackCategory::Technology],
-            ..ModpackSearchFilters::default()
+        let magic_and_tech = ProjectSearchFilters {
+            categories: vec![ProjectCategory::Magic, ProjectCategory::Technology],
+            ..ProjectSearchFilters::default()
         };
         assert!(searches_curseforge(&magic_and_tech));
     }
@@ -374,7 +374,7 @@ mod tests {
             1,
             modrinth_found(),
             SourceOutcome::Failed,
-            ModpackSort::Downloads,
+            ProjectSort::Downloads,
         )
         .expect("page");
         assert_eq!(failed.unavailable_sources, vec![ModpackSource::Curseforge]);
@@ -384,7 +384,7 @@ mod tests {
             1,
             modrinth_found(),
             SourceOutcome::Skipped,
-            ModpackSort::Downloads,
+            ProjectSort::Downloads,
         )
         .expect("page");
         assert!(skipped.unavailable_sources.is_empty());
@@ -393,7 +393,7 @@ mod tests {
             1,
             modrinth_found(),
             SourceOutcome::Found(page_of("c")),
-            ModpackSort::Downloads,
+            ProjectSort::Downloads,
         )
         .expect("page");
         assert!(found.unavailable_sources.is_empty());
@@ -406,7 +406,7 @@ mod tests {
             1,
             modrinth_failed(),
             SourceOutcome::Found(page_of("c")),
-            ModpackSort::Downloads,
+            ProjectSort::Downloads,
         )
         .expect("CurseForge results still make a page");
         assert_eq!(page.unavailable_sources, vec![ModpackSource::Modrinth]);
@@ -417,7 +417,7 @@ mod tests {
     fn a_failing_modrinth_without_curseforge_results_fails_the_search() {
         for curseforge in [SourceOutcome::Skipped, SourceOutcome::Failed] {
             assert!(matches!(
-                assemble_page(1, modrinth_failed(), curseforge, ModpackSort::Downloads),
+                assemble_page(1, modrinth_failed(), curseforge, ProjectSort::Downloads),
                 Err(CoreError::ModpackMeta { detail }) if detail == "modrinth_search_http_503"
             ));
         }
@@ -447,7 +447,7 @@ mod tests {
     #[tokio::test]
     async fn page_zero_is_rejected_before_any_request() {
         let client = Client::new();
-        let filters = ModpackSearchFilters::default();
-        assert!(search_modpacks(&client, "", 0, &filters).await.is_err());
+        let filters = ProjectSearchFilters::default();
+        assert!(search_projects(&client, "", 0, &filters).await.is_err());
     }
 }

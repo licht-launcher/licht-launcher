@@ -38,7 +38,7 @@ function mockInstall(
   versions: () => Promise<unknown> = () => Promise.resolve(modpackVersions()),
 ) {
   mockContextMenuCommands((command) => {
-    if (command === "get_modpack") return Promise.resolve(modpackDetails());
+    if (command === "get_project") return Promise.resolve(modpackDetails());
     if (command === "list_modpack_versions") return versions();
     if (command === "create_instance_from_modpack") {
       return Promise.resolve(createdInstance);
@@ -72,7 +72,7 @@ function installedPack(projectId = "1KVo5zza"): InstanceEntry {
 
 function mockInstalledPack(projectId = "1KVo5zza") {
   mockContextMenuCommands((command) => {
-    if (command === "get_modpack") return Promise.resolve(modpackDetails());
+    if (command === "get_project") return Promise.resolve(modpackDetails());
     if (command === "list_modpack_versions") {
       return Promise.resolve(modpackVersions());
     }
@@ -88,7 +88,7 @@ function mockInstalledPack(projectId = "1KVo5zza") {
 
 function mockModpack(details: () => Promise<unknown>) {
   mockContextMenuCommands((command) => {
-    if (command === "get_modpack") return details();
+    if (command === "get_project") return details();
     if (command === "list_modpack_versions") {
       return Promise.resolve(modpackVersions());
     }
@@ -127,7 +127,7 @@ describe("Modpack page", () => {
     expect(
       screen.getByRole("complementary", { name: "About this modpack" }),
     ).toHaveTextContent("Compatibility");
-    expect(invoke).toHaveBeenCalledWith("get_modpack", {
+    expect(invoke).toHaveBeenCalledWith("get_project", {
       source: "modrinth",
       projectId: "1KVo5zza",
     });
@@ -183,7 +183,7 @@ describe("Modpack page", () => {
     const calls = () =>
       invoke.mock.calls.filter(
         ([command]) =>
-          command === "get_modpack" || command === "list_modpack_versions",
+          command === "get_project" || command === "list_modpack_versions",
       ).length;
     const before = calls();
 
@@ -268,7 +268,7 @@ describe("Modpack page", () => {
 
   it("numbers the instance when the pack name is already used", async () => {
     mockContextMenuCommands((command) => {
-      if (command === "get_modpack") return Promise.resolve(modpackDetails());
+      if (command === "get_project") return Promise.resolve(modpackDetails());
       if (command === "list_modpack_versions") {
         return Promise.resolve(modpackVersions());
       }
@@ -395,7 +395,7 @@ describe("Modpack page", () => {
 
   it("installs the pack on screen after moving to another pack", async () => {
     mockContextMenuCommands((command, args) => {
-      if (command === "get_modpack") {
+      if (command === "get_project") {
         const projectId =
           args !== null && typeof args === "object" && "projectId" in args
             ? String(args.projectId)
@@ -453,6 +453,6 @@ describe("Modpack page", () => {
     expect(
       await screen.findByRole("status", { name: "Modpack not found" }),
     ).toBeInTheDocument();
-    expect(invoke).not.toHaveBeenCalledWith("get_modpack", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("get_project", expect.anything());
   });
 });

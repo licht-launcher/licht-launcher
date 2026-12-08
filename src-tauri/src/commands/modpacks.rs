@@ -1,6 +1,6 @@
 use licht_core::{
-    DatabaseClient, DownloadProgress, InstanceEntry, ModpackDetails, ModpackSearchFilters,
-    ModpackSearchPage, ModpackSource, ModpackVersionItem, install_curseforge_files,
+    DatabaseClient, DownloadProgress, InstanceEntry, ModpackSource, ProjectDetails,
+    ProjectSearchFilters, ProjectSearchPage, ProjectVersionItem, install_curseforge_files,
     install_mrpack_files, load_instance,
 };
 use tauri::{AppHandle, State};
@@ -12,13 +12,13 @@ use super::install_progress::emit_install_progress;
 use super::{LauncherPaths, failure, http_client};
 
 #[tauri::command]
-pub async fn search_modpacks(
+pub async fn search_projects(
     query: String,
     page: u32,
-    filters: ModpackSearchFilters,
-) -> Result<ModpackSearchPage, String> {
+    filters: ProjectSearchFilters,
+) -> Result<ProjectSearchPage, String> {
     let client = http_client().map_err(failure)?;
-    licht_core::search_modpacks(&client, &query, page, &filters)
+    licht_core::search_projects(&client, &query, page, &filters)
         .await
         .map_err(failure)
 }
@@ -30,11 +30,11 @@ pub fn modpack_sources() -> Vec<ModpackSource> {
 }
 
 #[tauri::command]
-pub async fn get_modpack(source: String, project_id: String) -> Result<ModpackDetails, String> {
+pub async fn get_project(source: String, project_id: String) -> Result<ProjectDetails, String> {
     let source =
         ModpackSource::parse(&source).ok_or_else(|| "unknown modpack source".to_string())?;
     let client = http_client().map_err(failure)?;
-    licht_core::get_modpack(&client, source, &project_id)
+    licht_core::get_project(&client, source, &project_id)
         .await
         .map_err(failure)
 }
@@ -43,7 +43,7 @@ pub async fn get_modpack(source: String, project_id: String) -> Result<ModpackDe
 pub async fn list_modpack_versions(
     source: String,
     project_id: String,
-) -> Result<Vec<ModpackVersionItem>, String> {
+) -> Result<Vec<ProjectVersionItem>, String> {
     let source =
         ModpackSource::parse(&source).ok_or_else(|| "unknown modpack source".to_string())?;
     let client = http_client().map_err(failure)?;

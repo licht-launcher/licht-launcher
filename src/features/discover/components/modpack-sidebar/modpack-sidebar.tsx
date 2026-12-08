@@ -14,13 +14,13 @@ import { Card } from "@/components/ui/card";
 import { LoaderBadge } from "@/features/discover/components/loader-badge";
 import { formatUpdatedAt } from "@/features/discover/lib/format";
 import { openLink } from "@/features/discover/lib/open-link";
-import type { ModpackDetails } from "@/lib/generated/ModpackDetails";
-import type { ModpackLinks } from "@/lib/generated/ModpackLinks";
+import type { ProjectDetails } from "@/lib/generated/ProjectDetails";
+import type { ProjectLinks } from "@/lib/generated/ProjectLinks";
 
 import { modpackSidebarStyles } from "./modpack-sidebar.styles";
 
 const LINKS: readonly {
-  key: keyof ModpackLinks;
+  key: keyof ProjectLinks;
   label: string;
   icon: LucideIcon;
 }[] = [
@@ -31,7 +31,7 @@ const LINKS: readonly {
 ];
 
 /** Compatibility, links, creators and details of a pack, beside its tabs. */
-export function ModpackSidebar({ modpack }: { modpack: ModpackDetails }) {
+export function ModpackSidebar({ modpack }: { modpack: ProjectDetails }) {
   const links = LINKS.flatMap((link) => {
     const url = modpack.links[link.key];
     return url ? [{ ...link, url }] : [];

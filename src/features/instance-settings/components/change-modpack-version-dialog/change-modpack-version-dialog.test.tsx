@@ -3,12 +3,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChangeModpackVersionDialog } from "@/features/instance-settings/components/change-modpack-version-dialog";
-import type { ModpackVersionItem } from "@/lib/generated/ModpackVersionItem";
+import type { ProjectVersionItem } from "@/lib/generated/ProjectVersionItem";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
-function version(id: string): ModpackVersionItem {
+function version(id: string): ProjectVersionItem {
   return {
     id,
     name: `Pack ${id}`,

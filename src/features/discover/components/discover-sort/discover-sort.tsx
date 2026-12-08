@@ -6,7 +6,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SORT_OPTIONS } from "@/features/discover/lib/filter-options";
-import type { ModpackSort } from "@/lib/generated/ModpackSort";
+import type { ProjectSort } from "@/lib/generated/ProjectSort";
 
 import { discoverSortStyles } from "./discover-sort.styles";
 
@@ -15,8 +15,8 @@ export function DiscoverSort({
   value,
   onChange,
 }: {
-  value: ModpackSort;
-  onChange: (sort: ModpackSort) => void;
+  value: ProjectSort;
+  onChange: (sort: ProjectSort) => void;
 }) {
   return (
     <Select
