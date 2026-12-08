@@ -100,6 +100,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::instances::save_instance,
             commands::instances::open_instance_folder,
             commands::instances::list_instance_entries,
+            commands::instances::list_instance_screenshots,
             commands::instances::list_instance_content,
             commands::instances::unlink_instance_modpack,
             commands::instances::get_instance_platform,

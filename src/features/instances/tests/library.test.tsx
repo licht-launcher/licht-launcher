@@ -5,7 +5,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 import {
   classicInstance,
@@ -14,6 +14,7 @@ import {
   renderAt,
   setupInstancesPageTests,
 } from "@/features/instances/tests/support/render-instances";
+import { mockVirtualListLayout } from "@/features/instances/tests/support/virtual-list-layout";
 import type { InstanceEntry } from "@/lib/generated/InstanceEntry";
 
 describe("Instance library", () => {
@@ -85,6 +86,7 @@ describe("Instance library", () => {
 
   it("preserves filters, the file path and log levels across instance tabs", async () => {
     mockContextMenuCommands((command, args) => {
+      if (command === "list_instance_screenshots") return Promise.resolve([]);
       if (command !== "list_instance_entries") return undefined;
       const relativePath =
         args !== null && typeof args === "object" && "relativePath" in args
@@ -111,6 +113,10 @@ describe("Instance library", () => {
     const filesTab = screen.getByRole("tab", { name: "Files" });
     filesTab.focus();
     fireEvent.keyDown(filesTab, { key: "ArrowRight" });
+    await screen.findByRole("tabpanel", { name: "Screenshots" });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Screenshots" }), {
+      key: "ArrowRight",
+    });
     await screen.findByRole("tabpanel", { name: "Console" });
     fireEvent.click(screen.getByRole("button", { name: "Log level" }));
     fireEvent.click(await screen.findByRole("button", { name: "Warn" }));
@@ -133,6 +139,34 @@ describe("Instance library", () => {
     expect(screen.getByRole("button", { name: "Log level" })).toHaveTextContent(
       "Warn",
     );
+  });
+
+  it("shows the selected instance's screenshots in their own tab", async () => {
+    const restoreLayout = mockVirtualListLayout();
+    onTestFinished(restoreLayout);
+    mockContextMenuCommands((command) => {
+      if (command !== "list_instance_screenshots") return undefined;
+      return Promise.resolve([
+        {
+          name: "2026-12-08_10.00.00.png",
+          path: "/instances/classic/screenshots/2026-12-08_10.00.00.png",
+          modified: null,
+        },
+      ]);
+    });
+    await renderAt("/");
+    await screen.findByRole("heading", { name: "Classic" });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Screenshots" }));
+    const panel = await screen.findByRole("tabpanel", { name: "Screenshots" });
+    expect(
+      await within(panel).findByRole("button", {
+        name: "Open 2026-12-08_10.00.00.png",
+      }),
+    ).toBeVisible();
+    expect(invoke).toHaveBeenCalledWith("list_instance_screenshots", {
+      folder: "classic",
+    });
+    expect(screen.getByRole("button", { name: "Open folder" })).toBeVisible();
   });
 
   it("guides an empty library to the creation dialog without instance tabs", async () => {
