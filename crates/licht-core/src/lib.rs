@@ -77,6 +77,7 @@ pub use instance::content::{
     remove_instance_content, set_instance_content_enabled,
 };
 pub use instance::icon::{ICON_FILE, download_instance_icon, icon_url_allowed};
+pub use instance::screenshots::{InstanceScreenshot, list_instance_screenshots};
 pub use instance::{
     Instance, InstanceEntry, InstanceInstallation, InstancePreparationState, InstanceSettings,
     InstanceSource, LinkedModpack, PreviousBase, begin_instance_base_change,

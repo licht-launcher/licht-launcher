@@ -78,7 +78,7 @@ fn entry_created_ms(metadata: &fs::Metadata) -> Option<u64> {
     system_time_ms(time)
 }
 
-fn system_time_ms(time: SystemTime) -> Option<u64> {
+pub(super) fn system_time_ms(time: SystemTime) -> Option<u64> {
     time.duration_since(UNIX_EPOCH)
         .ok()
         .map(|duration| duration.as_millis() as u64)

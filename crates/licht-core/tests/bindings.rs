@@ -44,6 +44,7 @@ fn the_committed_bindings_match_ts_rs() {
     AccountProfile::export_all(&config).expect("account profile");
     InstanceEntry::export_all(&config).expect("instance entry");
     InstanceFsEntry::export_all(&config).expect("instance fs entry");
+    licht_core::InstanceScreenshot::export_all(&config).expect("instance screenshot");
     InstanceContentEntry::export_all(&config).expect("instance content entry");
     InstancePlatform::export_all(&config).expect("instance platform");
     InstanceContentUpdate::export_all(&config).expect("instance content update");

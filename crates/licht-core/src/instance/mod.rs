@@ -6,6 +6,7 @@ pub(crate) mod listing;
 mod operations;
 pub(crate) mod persistence;
 mod preparation;
+pub(crate) mod screenshots;
 
 pub use operations::{
     create_instance, delete_instance, duplicate_instance, list_instances, rename_instance,

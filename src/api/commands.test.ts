@@ -45,6 +45,7 @@ import {
   listDownloadJobs,
   listInstanceContent,
   listInstanceEntries,
+  listInstanceScreenshots,
   listInstances,
   listLoaderBuilds,
   listMicrosoftAccounts,
@@ -431,6 +432,13 @@ describe("launcher commands", () => {
     expect(invoke).toHaveBeenCalledWith("list_instance_entries", {
       folder: "Survival",
       relativePath: "saves",
+    });
+  });
+
+  it("lists the screenshots of an instance folder", async () => {
+    await listInstanceScreenshots("Survival");
+    expect(invoke).toHaveBeenCalledWith("list_instance_screenshots", {
+      folder: "Survival",
     });
   });
 

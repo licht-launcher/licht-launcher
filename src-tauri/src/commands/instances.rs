@@ -2,8 +2,8 @@ use std::path::Path;
 
 use licht_core::{
     DatabaseClient, InstanceContentEntry, InstanceContentKind, InstanceEntry, InstanceFsEntry,
-    InstanceSettings, LoaderChannel, LoaderPlatform, remove_instance_content as remove_content,
-    set_instance_content_enabled as set_content_enabled,
+    InstanceScreenshot, InstanceSettings, LoaderChannel, LoaderPlatform,
+    remove_instance_content as remove_content, set_instance_content_enabled as set_content_enabled,
     touch_last_opened as touch_instance_opened, update_instance,
 };
 use tauri::{AppHandle, Emitter, State};
@@ -254,6 +254,14 @@ pub fn list_instance_entries(
     relative_path: String,
 ) -> Result<Vec<InstanceFsEntry>, String> {
     licht_core::list_instance_entries(&paths.game, &folder, &relative_path).map_err(failure)
+}
+
+#[tauri::command]
+pub fn list_instance_screenshots(
+    paths: State<'_, LauncherPaths>,
+    folder: String,
+) -> Result<Vec<InstanceScreenshot>, String> {
+    licht_core::list_instance_screenshots(&paths.game, &folder).map_err(failure)
 }
 
 #[tauri::command]
