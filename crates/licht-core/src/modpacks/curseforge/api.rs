@@ -476,8 +476,9 @@ pub(super) fn parse_mod_title(body: &str) -> Result<String> {
     Ok(parsed.data.name)
 }
 
-/// One page of a pack's files; `releaseType` 1/2/3 is release/beta/alpha.
-pub(super) fn parse_versions(body: &str, pack_title: &str) -> Result<FilesPage> {
+/// One page of a project's files; `releaseType` 1/2/3 is release/beta/alpha.
+/// Loaders are read only for a `kind` the loader filter applies to.
+pub(super) fn parse_versions(body: &str, pack_title: &str, kind: ProjectKind) -> Result<FilesPage> {
     let parsed: FilesResponse = serde_json::from_str(body).map_err(CoreError::LoaderJson)?;
     let total = parsed
         .pagination
@@ -491,7 +492,9 @@ pub(super) fn parse_versions(body: &str, pack_title: &str) -> Result<FilesPage> 
             let mut game_versions = Vec::new();
             for entry in &file.game_versions {
                 if let Some(loader) = loader_from_name(entry) {
-                    push_unique(&mut loaders, loader);
+                    if kind.has_loaders() {
+                        push_unique(&mut loaders, loader);
+                    }
                 } else if entry.starts_with(|ch: char| ch.is_ascii_digit()) {
                     push_unique(&mut game_versions, entry.clone());
                 }
@@ -985,6 +988,7 @@ mod tests {
               {"id":4,"displayName":" ","fileName":"blank.zip","gameVersions":[]}
             ],"pagination":{"index":0,"pageSize":50,"resultCount":4,"totalCount":148}}"#,
             "All the Mods 10",
+            ProjectKind::Modpack,
         )
         .expect("ok");
         assert_eq!(page.total, 148);
@@ -1004,6 +1008,26 @@ mod tests {
         assert_eq!(page.items[1].version_type, ProjectVersionType::Beta);
         assert_eq!(page.items[2].version_type, ProjectVersionType::Alpha);
         assert_eq!(page.items[3].name, "blank.zip");
+    }
+
+    #[test]
+    fn reads_file_loaders_only_for_kinds_that_have_them() {
+        let body = r#"{"data":[{"id":1,"displayName":"Pack 1.0","releaseType":1,
+          "gameVersions":["1.21.1","Forge","Fabric"]}]}"#;
+        for kind in [
+            ProjectKind::ResourcePack,
+            ProjectKind::Shader,
+            ProjectKind::Datapack,
+        ] {
+            let page = parse_versions(body, "Pack", kind).expect("ok");
+            assert!(page.items[0].loaders.is_empty(), "{kind:?}");
+            assert_eq!(page.items[0].game_versions, vec!["1.21.1"], "{kind:?}");
+        }
+        let mods = parse_versions(body, "Pack", ProjectKind::Mod).expect("ok");
+        assert_eq!(
+            mods.items[0].loaders,
+            vec![ModpackLoader::Forge, ModpackLoader::Fabric]
+        );
     }
 
     #[test]

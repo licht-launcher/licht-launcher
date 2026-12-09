@@ -119,7 +119,7 @@ pub async fn list_modpack_versions(
             modrinth::list_modrinth_versions(client, kind, project_id).await?
         }
         ModpackSource::Curseforge => {
-            curseforge::list_curseforge_versions(client, project_id).await?
+            curseforge::list_curseforge_versions(client, kind, project_id).await?
         }
     };
     // RFC 3339 UTC timestamps compare correctly as text; `None` sorts last here.
