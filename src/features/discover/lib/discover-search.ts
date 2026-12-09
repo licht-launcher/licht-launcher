@@ -1,6 +1,7 @@
 import {
   ALL_CATEGORIES,
   categoryOptions,
+  isResolution,
   KIND_BY_VALUE,
   KIND_OPTIONS,
   kindHasLoaders,
@@ -139,6 +140,8 @@ export function toggleLoader(
 /**
  * Adds `category` to the chosen ones, or removes it when already chosen. The
  * result keeps the sidebar's order so equal choices make equal searches.
+ * Sources require every chosen category, and a pack rarely has two
+ * resolutions, so choosing one replaces the resolution chosen before.
  */
 export function toggleCategory(
   kind: ProjectKind,
@@ -146,8 +149,12 @@ export function toggleCategory(
   category: ProjectCategory,
 ): ProjectCategory[] {
   const chosen = categories.includes(category);
+  const replaced = (option: ProjectCategory) =>
+    isResolution(category) && isResolution(option);
   return values(categoryOptions(kind)).filter((option) =>
-    option === category ? !chosen : categories.includes(option),
+    option === category
+      ? !chosen
+      : categories.includes(option) && !replaced(option),
   );
 }
 
