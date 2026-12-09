@@ -15,8 +15,8 @@ use std::collections::{HashMap, HashSet};
 use tokio::sync::OnceCell;
 
 use crate::modpacks::types::{
-    ModpackCategory, ModpackDetails, ModpackListItem, ModpackLoader, ModpackSearchFilters,
-    ModpackSort, ModpackVersionItem, SourcePage,
+    ModpackLoader, ProjectCategory, ProjectDetails, ProjectListItem, ProjectSearchFilters,
+    ProjectSort, ProjectVersionItem, SourcePage,
 };
 use crate::{CoreError, Result};
 
@@ -46,7 +46,7 @@ pub fn curseforge_api_key() -> Result<String> {
 static MODPACK_CATEGORIES: OnceCell<HashMap<String, u64>> = OnceCell::const_new();
 
 /// Whether a CurseForge search can honor this category filter.
-pub(super) fn serves_category(category: ModpackCategory) -> bool {
+pub(super) fn serves_category(category: ProjectCategory) -> bool {
     api::category_slug(category).is_some()
 }
 
@@ -55,7 +55,7 @@ pub(super) async fn search_curseforge(
     query: &str,
     index: u64,
     page_size: u32,
-    filters: &ModpackSearchFilters,
+    filters: &ProjectSearchFilters,
 ) -> Result<SourcePage> {
     let key = curseforge_api_key()?;
     if !api::fits_search_window(index, page_size) {
@@ -96,7 +96,7 @@ pub(super) async fn search_curseforge(
     Ok(merge_loader_pages(pages, filters.sort))
 }
 
-fn merge_loader_pages(mut pages: Vec<SourcePage>, sort: ModpackSort) -> SourcePage {
+fn merge_loader_pages(mut pages: Vec<SourcePage>, sort: ProjectSort) -> SourcePage {
     if pages.len() <= 1 {
         return pages.pop().unwrap_or(SourcePage {
             items: Vec::new(),
@@ -105,10 +105,10 @@ fn merge_loader_pages(mut pages: Vec<SourcePage>, sort: ModpackSort) -> SourcePa
     }
     // A pack that matches two loaders is counted in both totals.
     let total = pages.iter().map(|page| page.total).sum();
-    let lists: Vec<Vec<ModpackListItem>> = pages.into_iter().map(|page| page.items).collect();
+    let lists: Vec<Vec<ProjectListItem>> = pages.into_iter().map(|page| page.items).collect();
     // Downloads and updated are ordered again when the sources are merged.
     // Relevance is not, so the loader pages have to take turns here.
-    let ordered = if sort == ModpackSort::Relevance {
+    let ordered = if sort == ProjectSort::Relevance {
         super::discovery::interleave(lists)
     } else {
         lists.into_iter().flatten().collect()
@@ -121,7 +121,7 @@ fn merge_loader_pages(mut pages: Vec<SourcePage>, sort: ModpackSort) -> SourcePa
     SourcePage { items, total }
 }
 
-async fn category_id(client: &Client, key: &str, category: ModpackCategory) -> Result<Option<u64>> {
+async fn category_id(client: &Client, key: &str, category: ProjectCategory) -> Result<Option<u64>> {
     let Some(slug) = api::category_slug(category) else {
         return Ok(None);
     };
@@ -139,7 +139,7 @@ fn search_url(
     query: &str,
     index: u64,
     page_size: u32,
-    filters: &ModpackSearchFilters,
+    filters: &ProjectSearchFilters,
     category_ids: &[u64],
     loader: Option<ModpackLoader>,
 ) -> Result<Url> {
@@ -172,7 +172,7 @@ fn search_url(
     Ok(url)
 }
 
-pub(super) async fn get_curseforge_mod(client: &Client, mod_id: &str) -> Result<ModpackDetails> {
+pub(super) async fn get_curseforge_mod(client: &Client, mod_id: &str) -> Result<ProjectDetails> {
     let key = curseforge_api_key()?;
     let mod_id = parse_mod_id(mod_id)?;
     let mod_url = format!("{MOD_URL}/{mod_id}");
@@ -197,7 +197,7 @@ const FILE_PAGE_CONCURRENCY: usize = 4;
 pub(super) async fn list_curseforge_versions(
     client: &Client,
     mod_id: &str,
-) -> Result<Vec<ModpackVersionItem>> {
+) -> Result<Vec<ProjectVersionItem>> {
     let key = curseforge_api_key()?;
     let key = key.as_str();
     let mod_id = parse_mod_id(mod_id)?;
@@ -507,7 +507,7 @@ mod tests {
     #[test]
     fn search_url_pages_with_index_and_page_size() {
         let url =
-            search_url("atm", 20, 10, &ModpackSearchFilters::default(), &[], None).expect("url");
+            search_url("atm", 20, 10, &ProjectSearchFilters::default(), &[], None).expect("url");
         let pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
         assert!(pairs.contains(&("index".into(), "20".into())));
         assert!(pairs.contains(&("pageSize".into(), "10".into())));
@@ -516,12 +516,12 @@ mod tests {
 
     #[test]
     fn filters_become_curseforge_search_parameters() {
-        let filters = ModpackSearchFilters {
+        let filters = ProjectSearchFilters {
             game_version: Some("1.20.1".into()),
             loaders: vec![crate::modpacks::types::ModpackLoader::Fabric],
-            categories: vec![ModpackCategory::Technology, ModpackCategory::Magic],
+            categories: vec![ProjectCategory::Technology, ProjectCategory::Magic],
             source: None,
-            sort: crate::modpacks::types::ModpackSort::Updated,
+            sort: crate::modpacks::types::ProjectSort::Updated,
         };
         let url = search_url(
             "",
@@ -541,7 +541,7 @@ mod tests {
 
     #[test]
     fn sorting_by_downloads_uses_total_downloads_without_extra_filters() {
-        let url = search_url("", 0, 10, &ModpackSearchFilters::default(), &[], None).expect("url");
+        let url = search_url("", 0, 10, &ProjectSearchFilters::default(), &[], None).expect("url");
         let keys: Vec<String> = url.query_pairs().map(|(key, _)| key.into_owned()).collect();
         assert!(
             url.query_pairs()
@@ -570,7 +570,7 @@ mod tests {
                     total: 4,
                 },
             ],
-            ModpackSort::Downloads,
+            ProjectSort::Downloads,
         );
         assert_eq!(merged.total, 6);
         let ids: Vec<&str> = merged.items.iter().map(|item| item.id.as_str()).collect();
@@ -590,14 +590,14 @@ mod tests {
                     total: 1,
                 },
             ],
-            ModpackSort::Relevance,
+            ProjectSort::Relevance,
         );
         let ids: Vec<&str> = merged.items.iter().map(|item| item.id.as_str()).collect();
         assert_eq!(ids, ["a", "b", "c"]);
     }
 
-    fn list_item(id: &str, downloads: u64) -> crate::modpacks::types::ModpackListItem {
-        crate::modpacks::types::ModpackListItem {
+    fn list_item(id: &str, downloads: u64) -> crate::modpacks::types::ProjectListItem {
+        crate::modpacks::types::ProjectListItem {
             id: id.into(),
             source: crate::modpacks::types::ModpackSource::Curseforge,
             name: id.into(),

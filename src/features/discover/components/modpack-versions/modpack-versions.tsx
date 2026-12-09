@@ -14,8 +14,8 @@ import {
 } from "@/features/discover/lib/format";
 import { friendlyError, messageOf } from "@/lib/errors";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
-import type { ModpackVersionItem } from "@/lib/generated/ModpackVersionItem";
-import type { ModpackVersionType } from "@/lib/generated/ModpackVersionType";
+import type { ProjectVersionItem } from "@/lib/generated/ProjectVersionItem";
+import type { ProjectVersionType } from "@/lib/generated/ProjectVersionType";
 import { formatTimeAgo } from "@/lib/time-ago";
 import { cn } from "@/lib/utils";
 
@@ -24,7 +24,7 @@ import { modpackVersionsStyles } from "./modpack-versions.styles";
 /** Initial row height guess; real heights are measured once rows render. */
 const ROW_ESTIMATE_PX = 52;
 
-const TYPE_LABELS: Record<ModpackVersionType, string> = {
+const TYPE_LABELS: Record<ProjectVersionType, string> = {
   release: "Release",
   beta: "Beta",
   alpha: "Alpha",
@@ -84,7 +84,7 @@ function VersionTable({
   installing,
   onInstall,
 }: {
-  versions: readonly ModpackVersionItem[];
+  versions: readonly ProjectVersionItem[];
   installing: boolean;
   onInstall: (versionId: string) => void;
 }) {

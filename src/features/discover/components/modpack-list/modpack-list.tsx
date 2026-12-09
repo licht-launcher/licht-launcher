@@ -18,7 +18,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { ModpackRow } from "@/features/discover/components/modpack-row";
 import { modpackKey } from "@/features/discover/lib/merge-pages";
-import type { ModpackListItem } from "@/lib/generated/ModpackListItem";
+import type { ProjectListItem } from "@/lib/generated/ProjectListItem";
 
 import { modpackListStyles } from "./modpack-list.styles";
 
@@ -55,7 +55,7 @@ export function ModpackList({
   onLoadMore,
 }: {
   positionKey: string;
-  items: readonly ModpackListItem[];
+  items: readonly ProjectListItem[];
   hasMore: boolean;
   loadingMore: boolean;
   loadMoreFailed: boolean;

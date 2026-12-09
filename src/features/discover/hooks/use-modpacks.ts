@@ -1,14 +1,14 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import {
-  getModpack,
+  getProject,
   listModpackSources,
   listModpackVersions,
-  searchModpacks,
+  searchProjects,
 } from "@/api/commands";
 import { mergeSearchPages } from "@/features/discover/lib/merge-pages";
-import type { ModpackSearchFilters } from "@/lib/generated/ModpackSearchFilters";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
+import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
 
 /** Loaded results stay fresh long enough to come back from a pack's page. */
 const SEARCH_STALE_TIME_MS = 5 * 60_000;
@@ -29,13 +29,13 @@ export function useModpackSources() {
  */
 export function useModpackSearch(
   query: string,
-  filters: ModpackSearchFilters,
+  filters: ProjectSearchFilters,
   enabled: boolean,
 ) {
   return useInfiniteQuery({
     queryKey: ["modpacks", "search", query, filters],
     enabled,
-    queryFn: ({ pageParam }) => searchModpacks(query, pageParam, filters),
+    queryFn: ({ pageParam }) => searchProjects(query, pageParam, filters),
     initialPageParam: 1,
     // Count from the page we asked for, so a reply cannot loop the list. A page
     // missing a failed source counts fewer pages, so the largest count wins.
@@ -72,7 +72,7 @@ export function useModpack(
 ) {
   return useQuery({
     queryKey: ["modpacks", "details", source, projectId],
-    queryFn: () => getModpack(source, projectId),
+    queryFn: () => getProject(source, projectId),
     enabled,
     ...PACK_QUERY_OPTIONS,
   });

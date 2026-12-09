@@ -19,8 +19,8 @@ import {
 } from "@/features/discover/hooks/use-modpacks";
 import { useSearchDraft } from "@/features/discover/hooks/use-search-draft";
 import { friendlyError, messageOf } from "@/lib/errors";
-import type { ModpackSearchFilters } from "@/lib/generated/ModpackSearchFilters";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
+import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
 import { SOURCE_LABELS } from "@/lib/modpack-sources";
 
 import { discoverPageStyles } from "./discover-page.styles";
@@ -40,9 +40,9 @@ export function DiscoverPage({
   onFiltersChange,
 }: {
   query: string;
-  filters: ModpackSearchFilters;
+  filters: ProjectSearchFilters;
   onSearch: (query: string) => void;
-  onFiltersChange: (filters: ModpackSearchFilters) => void;
+  onFiltersChange: (filters: ProjectSearchFilters) => void;
 }) {
   const offered = useModpackSources();
   // The sources call is local; if it ever fails, Modrinth alone still works.

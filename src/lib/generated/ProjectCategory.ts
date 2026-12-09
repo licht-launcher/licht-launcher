@@ -3,4 +3,4 @@
 /**
  * Licht's shared category list; each source maps it to its own categories.
  */
-export type ModpackCategory = "adventure" | "challenging" | "combat" | "kitchenSink" | "lightweight" | "magic" | "multiplayer" | "optimization" | "quests" | "technology";
+export type ProjectCategory = "adventure" | "challenging" | "combat" | "kitchenSink" | "lightweight" | "magic" | "multiplayer" | "optimization" | "quests" | "technology";

@@ -31,8 +31,8 @@ import {
 import { versionsQueryOptions } from "@/features/instances/lib/versions-query";
 import { createVersionChoices } from "@/features/instances/model/create-versions";
 import { PlatformIcon } from "@/features/new-instance/assets/platform-icons";
-import type { ModpackSearchFilters } from "@/lib/generated/ModpackSearchFilters";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
+import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
 import { SOURCE_LABELS } from "@/lib/modpack-sources";
 import { cn } from "@/lib/utils";
 
@@ -47,10 +47,10 @@ export function DiscoverFilters({
   sources,
   onChange,
 }: {
-  filters: ModpackSearchFilters;
+  filters: ProjectSearchFilters;
   /** Sources this build can search; the Source group needs at least two. */
   sources: readonly ModpackSource[];
-  onChange: (filters: ModpackSearchFilters) => void;
+  onChange: (filters: ProjectSearchFilters) => void;
 }) {
   const versions = useQuery(versionsQueryOptions);
   const versionChoices = [
@@ -60,7 +60,7 @@ export function DiscoverFilters({
       label: version.id,
     })),
   ];
-  function update(patch: Partial<ModpackSearchFilters>) {
+  function update(patch: Partial<ProjectSearchFilters>) {
     onChange({ ...filters, ...patch });
   }
 

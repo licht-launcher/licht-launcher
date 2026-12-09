@@ -4,8 +4,8 @@ use std::sync::Arc;
 use clap::{Args, Subcommand, ValueEnum};
 use licht_core::{
     CoreError, DownloadJobOperation, DownloadJobStatus, DownloadManager, InstanceSource,
-    ModpackListItem, ModpackSearchFilters, ModpackSource, ModpackVersionItem, SharedCache,
-    game_cache, list_modpack_versions, search_modpacks,
+    ModpackSource, ProjectListItem, ProjectSearchFilters, ProjectVersionItem, SharedCache,
+    game_cache, list_modpack_versions, search_projects,
 };
 use tokio::sync::mpsc;
 
@@ -107,12 +107,12 @@ pub async fn modpacks_search(args: ModpacksSearchArgs) -> licht_core::Result<i32
         .timeout(licht_core::MANIFEST_REQUEST_TIMEOUT)
         .build()
         .map_err(CoreError::from)?;
-    let filters = ModpackSearchFilters {
+    let filters = ProjectSearchFilters {
         game_version: args.game_version,
         source: args.source.map(ModpackSource::from),
-        ..ModpackSearchFilters::default()
+        ..ProjectSearchFilters::default()
     };
-    let page = search_modpacks(&client, &args.query, args.page, &filters).await?;
+    let page = search_projects(&client, &args.query, args.page, &filters).await?;
     for line in format_modpack_search(&page.items, args.json) {
         println!("{line}");
     }
@@ -209,7 +209,7 @@ pub async fn modpacks_install(args: ModpacksInstallArgs) -> licht_core::Result<i
     result
 }
 
-pub fn format_modpack_search(items: &[ModpackListItem], json: bool) -> Vec<String> {
+pub fn format_modpack_search(items: &[ProjectListItem], json: bool) -> Vec<String> {
     if json {
         vec![format_modpack_search_json(items)]
     } else {
@@ -228,7 +228,7 @@ pub fn format_modpack_search(items: &[ModpackListItem], json: bool) -> Vec<Strin
     }
 }
 
-pub fn format_modpack_versions(versions: &[ModpackVersionItem], json: bool) -> Vec<String> {
+pub fn format_modpack_versions(versions: &[ProjectVersionItem], json: bool) -> Vec<String> {
     if json {
         vec![format_modpack_versions_json(versions)]
     } else {
@@ -246,7 +246,7 @@ pub fn format_modpack_versions(versions: &[ModpackVersionItem], json: bool) -> V
     }
 }
 
-fn format_modpack_search_json(items: &[ModpackListItem]) -> String {
+fn format_modpack_search_json(items: &[ProjectListItem]) -> String {
     if items.is_empty() {
         return "[]".to_string();
     }
@@ -269,7 +269,7 @@ fn format_modpack_search_json(items: &[ModpackListItem]) -> String {
     body
 }
 
-fn format_modpack_versions_json(versions: &[ModpackVersionItem]) -> String {
+fn format_modpack_versions_json(versions: &[ProjectVersionItem]) -> String {
     if versions.is_empty() {
         return "[]".to_string();
     }
@@ -327,11 +327,11 @@ fn json_string(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{format_modpack_search, format_modpack_versions};
-    use licht_core::{ModpackListItem, ModpackSource, ModpackVersionItem};
+    use licht_core::{ModpackSource, ProjectListItem, ProjectVersionItem};
 
     #[test]
     fn search_tsv_lists_source_id_name_and_downloads() {
-        let items = [ModpackListItem {
+        let items = [ProjectListItem {
             id: "pack".into(),
             source: ModpackSource::Modrinth,
             name: "Cool Pack".into(),
@@ -351,7 +351,7 @@ mod tests {
 
     #[test]
     fn versions_json_is_empty_for_no_results() {
-        let versions: [ModpackVersionItem; 0] = [];
+        let versions: [ProjectVersionItem; 0] = [];
         assert_eq!(
             format_modpack_versions(&versions, true),
             vec!["[]".to_string()]

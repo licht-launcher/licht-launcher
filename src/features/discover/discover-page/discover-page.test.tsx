@@ -39,7 +39,7 @@ function mockDiscover(
 
 function mockSearch(respond: () => Promise<unknown>) {
   mockDiscover((command) =>
-    command === "search_modpacks" ? respond() : undefined,
+    command === "search_projects" ? respond() : undefined,
   );
 }
 
@@ -68,7 +68,7 @@ function requestedPages() {
 }
 
 function searchCalls() {
-  return invoke.mock.calls.filter(([command]) => command === "search_modpacks");
+  return invoke.mock.calls.filter(([command]) => command === "search_projects");
 }
 
 describe("Discover page", () => {
@@ -100,14 +100,14 @@ describe("Discover page", () => {
       screen.queryByRole("navigation", { name: "Instances" }),
     ).not.toBeInTheDocument();
     expect(searchCalls()).toContainEqual([
-      "search_modpacks",
+      "search_projects",
       { query: "", page: 1, filters: DEFAULT_SEARCH_FILTERS },
     ]);
   });
 
   it("returns from a pack page to the last search through the navigation", async () => {
     mockDiscover((command) => {
-      if (command === "search_modpacks") {
+      if (command === "search_projects") {
         return Promise.resolve(modpackSearchPage());
       }
       return new Promise(() => {});
@@ -152,7 +152,7 @@ describe("Discover page", () => {
     );
     await waitFor(() =>
       expect(searchCalls()).toContainEqual([
-        "search_modpacks",
+        "search_projects",
         { query: "cobble", page: 1, filters: DEFAULT_SEARCH_FILTERS },
       ]),
     );
@@ -160,7 +160,7 @@ describe("Discover page", () => {
 
   it("loads the following pages as the end of the list comes into view", async () => {
     mockDiscover((command, args) =>
-      command === "search_modpacks" ? Promise.resolve(pageOf(args)) : undefined,
+      command === "search_projects" ? Promise.resolve(pageOf(args)) : undefined,
     );
     await renderAt("/discover?q=atm");
 
@@ -170,7 +170,7 @@ describe("Discover page", () => {
     ).toBeInTheDocument();
     expect(requestedPages()).toEqual([1, 2, 3]);
     expect(searchCalls()).toContainEqual([
-      "search_modpacks",
+      "search_projects",
       { query: "atm", page: 3, filters: DEFAULT_SEARCH_FILTERS },
     ]);
     expect(within(results).queryByRole("status")).not.toBeInTheDocument();
@@ -179,7 +179,7 @@ describe("Discover page", () => {
   it("offers a retry when the next page fails", async () => {
     let failSecondPage = true;
     mockDiscover((command, args) => {
-      if (command !== "search_modpacks") return undefined;
+      if (command !== "search_projects") return undefined;
       const page = pageOf(args);
       if (page.page === 2 && failSecondPage) {
         failSecondPage = false;
@@ -216,7 +216,7 @@ describe("Discover page", () => {
     ).toHaveAttribute("aria-pressed", "true");
     await waitFor(() =>
       expect(searchCalls()).toContainEqual([
-        "search_modpacks",
+        "search_projects",
         {
           query: "atm",
           page: 1,
@@ -257,7 +257,7 @@ describe("Discover page", () => {
     );
     await waitFor(() =>
       expect(searchCalls()).toContainEqual([
-        "search_modpacks",
+        "search_projects",
         {
           query: "atm",
           page: 1,
@@ -315,7 +315,7 @@ describe("Discover page", () => {
   it("quietly searches Modrinth only when CurseForge is not offered", async () => {
     mockDiscover(
       (command) =>
-        command === "search_modpacks"
+        command === "search_projects"
           ? Promise.resolve(modpackSearchPage({ pageCount: 1 }))
           : undefined,
       ["modrinth"],
@@ -327,7 +327,7 @@ describe("Discover page", () => {
     });
     await waitFor(() =>
       expect(searchCalls()).toContainEqual([
-        "search_modpacks",
+        "search_projects",
         { query: "", page: 1, filters: DEFAULT_SEARCH_FILTERS },
       ]),
     );
@@ -358,7 +358,7 @@ describe("Discover page", () => {
 
   it("keeps loading pages after one came back without a failed source", async () => {
     mockDiscover((command, args) => {
-      if (command !== "search_modpacks") return undefined;
+      if (command !== "search_projects") return undefined;
       const page = pageOf(args);
       // Page 2 misses CurseForge, so it only counts Modrinth's two pages.
       return Promise.resolve(
@@ -378,7 +378,7 @@ describe("Discover page", () => {
 
   it("does not show the previous results while a new search loads", async () => {
     mockDiscover((command, args) => {
-      if (command !== "search_modpacks") return undefined;
+      if (command !== "search_projects") return undefined;
       const filters =
         args !== null && typeof args === "object" && "filters" in args
           ? (args.filters as { categories: string[] })

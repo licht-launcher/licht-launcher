@@ -3,14 +3,14 @@ import {
   LOADER_OPTIONS,
   SORT_OPTIONS,
 } from "@/features/discover/lib/filter-options";
-import type { ModpackCategory } from "@/lib/generated/ModpackCategory";
 import type { ModpackLoader } from "@/lib/generated/ModpackLoader";
-import type { ModpackSearchFilters } from "@/lib/generated/ModpackSearchFilters";
-import type { ModpackSort } from "@/lib/generated/ModpackSort";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
+import type { ProjectCategory } from "@/lib/generated/ProjectCategory";
+import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
+import type { ProjectSort } from "@/lib/generated/ProjectSort";
 
 /** No narrowing: every source, sorted by relevance. */
-export const DEFAULT_SEARCH_FILTERS: ModpackSearchFilters = {
+export const DEFAULT_SEARCH_FILTERS: ProjectSearchFilters = {
   gameVersion: null,
   loaders: [],
   categories: [],
@@ -23,9 +23,9 @@ export type DiscoverSearch = {
   q?: string;
   version?: string;
   loaders?: ModpackLoader[];
-  categories?: ModpackCategory[];
+  categories?: ProjectCategory[];
   source?: ModpackSource;
-  sort?: ModpackSort;
+  sort?: ProjectSort;
 };
 
 const MODPACK_SOURCES: readonly ModpackSource[] = ["modrinth", "curseforge"];
@@ -70,7 +70,7 @@ export function parseDiscoverSearch(
 }
 
 /** The search filters a Discover URL asks for. */
-export function searchFilters(search: DiscoverSearch): ModpackSearchFilters {
+export function searchFilters(search: DiscoverSearch): ProjectSearchFilters {
   return {
     gameVersion: search.version ?? null,
     loaders: search.loaders ?? [],
@@ -82,7 +82,7 @@ export function searchFilters(search: DiscoverSearch): ModpackSearchFilters {
 
 /** URL params for `filters`; defaults become `undefined` and drop out. */
 export function filterParams(
-  filters: ModpackSearchFilters,
+  filters: ProjectSearchFilters,
 ): Omit<DiscoverSearch, "q"> {
   return {
     version: filters.gameVersion ?? undefined,
@@ -124,9 +124,9 @@ export function toggleLoader(
  * result keeps the sidebar's order so equal choices make equal searches.
  */
 export function toggleCategory(
-  categories: readonly ModpackCategory[],
-  category: ModpackCategory,
-): ModpackCategory[] {
+  categories: readonly ProjectCategory[],
+  category: ProjectCategory,
+): ProjectCategory[] {
   const chosen = categories.includes(category);
   return values(CATEGORY_OPTIONS).filter((option) =>
     option === category ? !chosen : categories.includes(option),
@@ -134,13 +134,13 @@ export function toggleCategory(
 }
 
 /** Categories CurseForge has no modpack category for (see docs/integrations/CURSEFORGE.md). */
-const CURSEFORGE_MISSING_CATEGORIES: readonly ModpackCategory[] = [
+const CURSEFORGE_MISSING_CATEGORIES: readonly ProjectCategory[] = [
   "optimization",
 ];
 
 /** Whether a search limited to `source` can narrow by `category`. */
 export function categorySearchable(
-  category: ModpackCategory,
+  category: ProjectCategory,
   source: ModpackSource | null,
 ): boolean {
   return (
@@ -150,9 +150,9 @@ export function categorySearchable(
 
 /** `filters` limited to `source`, without categories that source cannot search. */
 export function withSource(
-  filters: ModpackSearchFilters,
+  filters: ProjectSearchFilters,
   source: ModpackSource | null,
-): ModpackSearchFilters {
+): ProjectSearchFilters {
   return {
     ...filters,
     source,

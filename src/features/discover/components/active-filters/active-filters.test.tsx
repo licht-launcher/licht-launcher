@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ActiveFilters } from "@/features/discover/components/active-filters";
 import { DEFAULT_SEARCH_FILTERS } from "@/features/discover/lib/discover-search";
-import type { ModpackSearchFilters } from "@/lib/generated/ModpackSearchFilters";
+import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
 
 describe("ActiveFilters", () => {
   it("shows nothing while no filter narrows the search", () => {
@@ -55,7 +55,7 @@ describe("ActiveFilters", () => {
 
   it("removes only the pressed filter and keeps the sort order", () => {
     const onChange = vi.fn();
-    const filters: ModpackSearchFilters = {
+    const filters: ProjectSearchFilters = {
       ...DEFAULT_SEARCH_FILTERS,
       sort: "relevance",
       loaders: ["fabric"],

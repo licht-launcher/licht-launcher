@@ -27,11 +27,11 @@ import type { JavaDetections } from "@/lib/generated/JavaDetections";
 import type { JavaPaths } from "@/lib/generated/JavaPaths";
 import type { JavaStatus } from "@/lib/generated/JavaStatus";
 import type { LoaderBuild } from "@/lib/generated/LoaderBuild";
-import type { ModpackDetails } from "@/lib/generated/ModpackDetails";
-import type { ModpackSearchFilters } from "@/lib/generated/ModpackSearchFilters";
-import type { ModpackSearchPage } from "@/lib/generated/ModpackSearchPage";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
-import type { ModpackVersionItem } from "@/lib/generated/ModpackVersionItem";
+import type { ProjectDetails } from "@/lib/generated/ProjectDetails";
+import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
+import type { ProjectSearchPage } from "@/lib/generated/ProjectSearchPage";
+import type { ProjectVersionItem } from "@/lib/generated/ProjectVersionItem";
 import type { Settings } from "@/lib/generated/Settings";
 import type { SettingsSnapshot } from "@/lib/generated/SettingsSnapshot";
 import type { StartupPreviewScenario } from "@/lib/generated/StartupPreviewScenario";
@@ -180,12 +180,12 @@ export function createInstanceWithPlatform(input: {
   });
 }
 
-export function searchModpacks(
+export function searchProjects(
   query: string,
   page: number,
-  filters: ModpackSearchFilters,
-): Promise<ModpackSearchPage> {
-  return invoke("search_modpacks", { query, page, filters });
+  filters: ProjectSearchFilters,
+): Promise<ProjectSearchPage> {
+  return invoke("search_projects", { query, page, filters });
 }
 
 /** Sources this build can search (CurseForge only when a key is configured). */
@@ -193,17 +193,17 @@ export function listModpackSources(): Promise<ModpackSource[]> {
   return invoke("modpack_sources");
 }
 
-export function getModpack(
+export function getProject(
   source: ModpackSource,
   projectId: string,
-): Promise<ModpackDetails> {
-  return invoke("get_modpack", { source, projectId });
+): Promise<ProjectDetails> {
+  return invoke("get_project", { source, projectId });
 }
 
 export function listModpackVersions(
   source: ModpackSource,
   projectId: string,
-): Promise<ModpackVersionItem[]> {
+): Promise<ProjectVersionItem[]> {
   return invoke("list_modpack_versions", { source, projectId });
 }
 

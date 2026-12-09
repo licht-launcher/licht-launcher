@@ -3,4 +3,4 @@
 /**
  * Where to learn more about a pack, when the author provides it.
  */
-export type ModpackLinks = { source: string | null, issues: string | null, wiki: string | null, discord: string | null, };
+export type ProjectLinks = { source: string | null, issues: string | null, wiki: string | null, discord: string | null, };

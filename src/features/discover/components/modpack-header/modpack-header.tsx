@@ -14,7 +14,7 @@ import {
   formatUpdatedAt,
 } from "@/features/discover/lib/format";
 import { openLink } from "@/features/discover/lib/open-link";
-import type { ModpackDetails } from "@/lib/generated/ModpackDetails";
+import type { ProjectDetails } from "@/lib/generated/ProjectDetails";
 import { SOURCE_LABELS } from "@/lib/modpack-sources";
 import { formatTimeAgo } from "@/lib/time-ago";
 
@@ -27,7 +27,7 @@ export function ModpackHeader({
   disabled = false,
   pending = false,
 }: {
-  modpack: ModpackDetails;
+  modpack: ProjectDetails;
   onInstall: () => void;
   disabled?: boolean;
   pending?: boolean;

@@ -2,10 +2,10 @@ import { useMutation } from "@tanstack/react-query";
 
 import { createInstanceFromModpack } from "@/api/commands";
 import { useFinishCreation } from "@/features/new-instance/hooks/use-finish-creation";
-import type { ModpackDetails } from "@/lib/generated/ModpackDetails";
+import type { ProjectDetails } from "@/lib/generated/ProjectDetails";
 
 /** Creates an instance from one pack version, then opens it in the library. */
-export function useInstallModpack(modpack: ModpackDetails) {
+export function useInstallModpack(modpack: ProjectDetails) {
   const { finish, reportFailure } = useFinishCreation();
 
   return useMutation({

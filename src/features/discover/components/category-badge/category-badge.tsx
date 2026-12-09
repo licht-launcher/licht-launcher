@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { CATEGORY_BY_VALUE } from "@/features/discover/lib/filter-options";
-import type { ModpackCategory } from "@/lib/generated/ModpackCategory";
+import type { ProjectCategory } from "@/lib/generated/ProjectCategory";
 
 import { categoryBadgeStyles } from "./category-badge.styles";
 
@@ -14,7 +14,7 @@ export function CategoryBadge({
   category,
   children,
 }: {
-  category: ModpackCategory;
+  category: ProjectCategory;
   children?: ReactNode;
 }) {
   const option = CATEGORY_BY_VALUE.get(category);

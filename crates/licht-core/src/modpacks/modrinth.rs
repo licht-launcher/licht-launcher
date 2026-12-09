@@ -5,9 +5,9 @@ use url::Url;
 
 use crate::modpacks::description::markdown_to_safe_html;
 use crate::modpacks::types::{
-    ModpackCategory, ModpackDetails, ModpackImage, ModpackLicense, ModpackLinks, ModpackListItem,
-    ModpackLoader, ModpackSearchFilters, ModpackSort, ModpackSource, ModpackVersionItem,
-    ModpackVersionType, SourcePage, https_only, push_unique,
+    ModpackLoader, ModpackSource, ProjectCategory, ProjectDetails, ProjectImage, ProjectLicense,
+    ProjectLinks, ProjectListItem, ProjectSearchFilters, ProjectSort, ProjectVersionItem,
+    ProjectVersionType, SourcePage, https_only, push_unique,
 };
 use crate::{CoreError, Result};
 
@@ -64,7 +64,7 @@ struct ProjectResponse {
     #[serde(default)]
     followers: Option<u64>,
     #[serde(default)]
-    license: Option<ProjectLicense>,
+    license: Option<LicenseResponse>,
     #[serde(default)]
     published: Option<String>,
     #[serde(default)]
@@ -82,7 +82,7 @@ struct ProjectResponse {
 }
 
 #[derive(Debug, Deserialize)]
-struct ProjectLicense {
+struct LicenseResponse {
     #[serde(default)]
     id: String,
     #[serde(default)]
@@ -123,14 +123,14 @@ pub(super) async fn search_modrinth(
     query: &str,
     offset: u64,
     limit: u32,
-    filters: &ModpackSearchFilters,
+    filters: &ProjectSearchFilters,
 ) -> Result<SourcePage> {
     let url = search_url(query, offset, limit, filters)?;
     let body = fetch_text(client, url, "modrinth_search").await?;
     parse_search(&body)
 }
 
-fn search_url(query: &str, offset: u64, limit: u32, filters: &ModpackSearchFilters) -> Result<Url> {
+fn search_url(query: &str, offset: u64, limit: u32, filters: &ProjectSearchFilters) -> Result<Url> {
     let mut url = Url::parse(SEARCH_URL).map_err(|_| CoreError::ModpackMeta {
         detail: "modrinth_search_url".into(),
     })?;
@@ -149,7 +149,7 @@ fn search_url(query: &str, offset: u64, limit: u32, filters: &ModpackSearchFilte
 
 /// Facets are ANDed between the inner lists. Loaders share one list, so a pack
 /// may use any of them; loaders are categories on Modrinth.
-fn search_facets(filters: &ModpackSearchFilters) -> Value {
+fn search_facets(filters: &ProjectSearchFilters) -> Value {
     let mut facets = vec![vec!["project_type:modpack".to_string()]];
     if let Some(version) = filters.game_version() {
         facets.push(vec![format!("versions:{version}")]);
@@ -169,11 +169,11 @@ fn search_facets(filters: &ModpackSearchFilters) -> Value {
     serde_json::json!(facets)
 }
 
-fn sort_index(sort: ModpackSort) -> &'static str {
+fn sort_index(sort: ProjectSort) -> &'static str {
     match sort {
-        ModpackSort::Downloads => "downloads",
-        ModpackSort::Updated => "updated",
-        ModpackSort::Relevance => "relevance",
+        ProjectSort::Downloads => "downloads",
+        ProjectSort::Updated => "updated",
+        ProjectSort::Relevance => "relevance",
     }
 }
 
@@ -192,25 +192,25 @@ fn loader_from_slug(slug: &str) -> Option<ModpackLoader> {
         .find(|loader| loader_slug(*loader) == slug)
 }
 
-fn category_from_slug(slug: &str) -> Option<ModpackCategory> {
-    ModpackCategory::ALL
+fn category_from_slug(slug: &str) -> Option<ProjectCategory> {
+    ProjectCategory::ALL
         .into_iter()
         .find(|category| category_slug(*category) == slug)
 }
 
 /// Modrinth's modpack categories (`GET /v2/tag/category`); the shared list mirrors them.
-fn category_slug(category: ModpackCategory) -> &'static str {
+fn category_slug(category: ProjectCategory) -> &'static str {
     match category {
-        ModpackCategory::Adventure => "adventure",
-        ModpackCategory::Challenging => "challenging",
-        ModpackCategory::Combat => "combat",
-        ModpackCategory::KitchenSink => "kitchen-sink",
-        ModpackCategory::Lightweight => "lightweight",
-        ModpackCategory::Magic => "magic",
-        ModpackCategory::Multiplayer => "multiplayer",
-        ModpackCategory::Optimization => "optimization",
-        ModpackCategory::Quests => "quests",
-        ModpackCategory::Technology => "technology",
+        ProjectCategory::Adventure => "adventure",
+        ProjectCategory::Challenging => "challenging",
+        ProjectCategory::Combat => "combat",
+        ProjectCategory::KitchenSink => "kitchen-sink",
+        ProjectCategory::Lightweight => "lightweight",
+        ProjectCategory::Magic => "magic",
+        ProjectCategory::Multiplayer => "multiplayer",
+        ProjectCategory::Optimization => "optimization",
+        ProjectCategory::Quests => "quests",
+        ProjectCategory::Technology => "technology",
     }
 }
 
@@ -229,7 +229,7 @@ pub(super) fn parse_search(body: &str) -> Result<SourcePage> {
                     push_unique(&mut categories, category);
                 }
             }
-            ModpackListItem {
+            ProjectListItem {
                 id: hit.project_id,
                 source: ModpackSource::Modrinth,
                 name: hit.title,
@@ -254,7 +254,7 @@ pub(super) fn parse_search(body: &str) -> Result<SourcePage> {
 pub(super) async fn get_modrinth_project(
     client: &Client,
     project_id: &str,
-) -> Result<ModpackDetails> {
+) -> Result<ProjectDetails> {
     let project_endpoint = project_endpoint(project_id)?;
     let author_url = author_search_url(project_id)?;
     let (project, author) = tokio::join!(
@@ -296,7 +296,7 @@ fn author_search_url(project_id: &str) -> Result<Url> {
     Ok(url)
 }
 
-pub(super) fn parse_project(body: &str, author: String) -> Result<ModpackDetails> {
+pub(super) fn parse_project(body: &str, author: String) -> Result<ProjectDetails> {
     let project: ProjectResponse = serde_json::from_str(body).map_err(CoreError::LoaderJson)?;
     if project.project_type != "modpack" {
         return Err(CoreError::ModpackMeta {
@@ -322,7 +322,7 @@ pub(super) fn parse_project(body: &str, author: String) -> Result<ModpackDetails
     // Modrinth lists game versions oldest first.
     let mut game_versions = project.game_versions;
     game_versions.reverse();
-    Ok(ModpackDetails {
+    Ok(ProjectDetails {
         id: project.id,
         source: ModpackSource::Modrinth,
         name: project.title,
@@ -334,7 +334,7 @@ pub(super) fn parse_project(body: &str, author: String) -> Result<ModpackDetails
         categories,
         loaders,
         game_versions,
-        license: project.license.map(|license| ModpackLicense {
+        license: project.license.map(|license| ProjectLicense {
             // Custom licenses have an id such as `LicenseRef-…` and no name.
             name: if license.name.is_empty() {
                 license.id
@@ -349,13 +349,13 @@ pub(super) fn parse_project(body: &str, author: String) -> Result<ModpackDetails
             .gallery
             .into_iter()
             .filter(|image| image.url.starts_with("https://"))
-            .map(|image| ModpackImage {
+            .map(|image| ProjectImage {
                 url: image.url,
                 title: image.title.filter(|title| !title.is_empty()),
             })
             .collect(),
         project_url: Some(format!("https://modrinth.com/modpack/{}", project.slug)),
-        links: ModpackLinks {
+        links: ProjectLinks {
             source: https_only(project.source_url),
             issues: https_only(project.issues_url),
             wiki: https_only(project.wiki_url),
@@ -384,7 +384,7 @@ async fn fetch_text(client: &Client, url: Url, label: &str) -> Result<String> {
 pub(super) async fn list_modrinth_versions(
     client: &Client,
     project_id: &str,
-) -> Result<Vec<ModpackVersionItem>> {
+) -> Result<Vec<ProjectVersionItem>> {
     let mut url = project_endpoint(project_id)?;
     url.path_segments_mut()
         .map_err(|_| CoreError::ModpackMeta {
@@ -395,7 +395,7 @@ pub(super) async fn list_modrinth_versions(
     parse_versions(&body)
 }
 
-pub(super) fn parse_versions(body: &str) -> Result<Vec<ModpackVersionItem>> {
+pub(super) fn parse_versions(body: &str) -> Result<Vec<ProjectVersionItem>> {
     let entries: Vec<VersionEntry> = serde_json::from_str(body).map_err(CoreError::LoaderJson)?;
     Ok(entries
         .into_iter()
@@ -406,7 +406,7 @@ pub(super) fn parse_versions(body: &str) -> Result<Vec<ModpackVersionItem>> {
                     push_unique(&mut loaders, loader);
                 }
             }
-            ModpackVersionItem {
+            ProjectVersionItem {
                 name: entry
                     .version_number
                     .filter(|number| !number.trim().is_empty())
@@ -416,9 +416,9 @@ pub(super) fn parse_versions(body: &str) -> Result<Vec<ModpackVersionItem>> {
                 game_versions: entry.game_versions,
                 loaders,
                 version_type: match entry.version_type.as_deref() {
-                    Some("beta") => ModpackVersionType::Beta,
-                    Some("alpha") => ModpackVersionType::Alpha,
-                    _ => ModpackVersionType::Release,
+                    Some("beta") => ProjectVersionType::Beta,
+                    Some("alpha") => ProjectVersionType::Alpha,
+                    _ => ProjectVersionType::Release,
                 },
                 published_at: entry.date_published,
                 downloads: entry.downloads,
@@ -548,7 +548,7 @@ mod tests {
 
     #[test]
     fn search_url_pages_with_offset_and_limit() {
-        let url = search_url(" cobble ", 30, 10, &ModpackSearchFilters::default()).expect("url");
+        let url = search_url(" cobble ", 30, 10, &ProjectSearchFilters::default()).expect("url");
         let pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
         assert!(pairs.contains(&("limit".into(), "10".into())));
         assert!(pairs.contains(&("offset".into(), "30".into())));
@@ -563,7 +563,7 @@ mod tests {
 
     #[test]
     fn without_filters_searches_every_modpack_by_downloads() {
-        let url = search_url("", 0, 10, &ModpackSearchFilters::default()).expect("url");
+        let url = search_url("", 0, 10, &ProjectSearchFilters::default()).expect("url");
         assert_eq!(query_value(&url, "index").as_deref(), Some("downloads"));
         assert_eq!(
             query_value(&url, "facets").as_deref(),
@@ -574,12 +574,12 @@ mod tests {
 
     #[test]
     fn filters_become_anded_facets_and_the_sort_index() {
-        let filters = ModpackSearchFilters {
+        let filters = ProjectSearchFilters {
             game_version: Some(" 1.20.1 ".into()),
             loaders: vec![ModpackLoader::Neoforge],
-            categories: vec![ModpackCategory::KitchenSink, ModpackCategory::Quests],
+            categories: vec![ProjectCategory::KitchenSink, ProjectCategory::Quests],
             source: None,
-            sort: ModpackSort::Updated,
+            sort: ProjectSort::Updated,
         };
         let url = search_url("", 0, 10, &filters).expect("url");
         assert_eq!(query_value(&url, "index").as_deref(), Some("updated"));
@@ -594,9 +594,9 @@ mod tests {
 
     #[test]
     fn several_loaders_share_one_facet_group() {
-        let filters = ModpackSearchFilters {
+        let filters = ProjectSearchFilters {
             loaders: vec![ModpackLoader::Fabric, ModpackLoader::Quilt],
-            ..ModpackSearchFilters::default()
+            ..ProjectSearchFilters::default()
         };
         let url = search_url("", 0, 10, &filters).expect("url");
         assert_eq!(
@@ -607,10 +607,10 @@ mod tests {
 
     #[test]
     fn a_blank_game_version_is_ignored() {
-        let filters = ModpackSearchFilters {
+        let filters = ProjectSearchFilters {
             game_version: Some("  ".into()),
-            sort: ModpackSort::Relevance,
-            ..ModpackSearchFilters::default()
+            sort: ProjectSort::Relevance,
+            ..ProjectSearchFilters::default()
         };
         let url = search_url("", 0, 10, &filters).expect("url");
         assert_eq!(query_value(&url, "index").as_deref(), Some("relevance"));
@@ -632,14 +632,14 @@ mod tests {
         );
         assert_eq!(
             page.items[0].categories,
-            vec![ModpackCategory::Lightweight, ModpackCategory::Optimization]
+            vec![ProjectCategory::Lightweight, ProjectCategory::Optimization]
         );
     }
 
     #[test]
     fn every_loader_and_category_has_a_distinct_slug() {
         let mut slugs: Vec<&str> = ModpackLoader::ALL.into_iter().map(loader_slug).collect();
-        slugs.extend(ModpackCategory::ALL.into_iter().map(category_slug));
+        slugs.extend(ProjectCategory::ALL.into_iter().map(category_slug));
         let count = slugs.len();
         slugs.sort_unstable();
         slugs.dedup();
@@ -710,14 +710,14 @@ mod tests {
         assert_eq!(details.author, "robotkoer");
         assert_eq!(
             details.categories,
-            vec![ModpackCategory::Optimization, ModpackCategory::Lightweight]
+            vec![ProjectCategory::Optimization, ProjectCategory::Lightweight]
         );
         assert_eq!(details.loaders, vec![ModpackLoader::Fabric]);
         assert_eq!(details.game_versions, vec!["1.21.1", "1.20.1"]);
         assert_eq!(details.followers, Some(5070));
         assert_eq!(
             details.license,
-            Some(ModpackLicense {
+            Some(ProjectLicense {
                 name: "LicenseRef-Custom".into(),
                 url: None
             })
@@ -728,7 +728,7 @@ mod tests {
         );
         assert_eq!(
             details.links,
-            ModpackLinks {
+            ProjectLinks {
                 source: Some("https://github.com/example/pack".into()),
                 issues: None,
                 wiki: None,
@@ -737,7 +737,7 @@ mod tests {
         );
         assert_eq!(
             details.gallery,
-            vec![ModpackImage {
+            vec![ProjectImage {
                 url: "https://cdn.modrinth.com/a.webp".into(),
                 title: None
             }]
@@ -762,14 +762,14 @@ mod tests {
         .expect("ok");
         assert_eq!(versions[0].name, "2.0.0-beta");
         assert_eq!(versions[0].loaders, vec![ModpackLoader::Neoforge]);
-        assert_eq!(versions[0].version_type, ModpackVersionType::Beta);
+        assert_eq!(versions[0].version_type, ProjectVersionType::Beta);
         assert_eq!(
             versions[0].published_at.as_deref(),
             Some("2026-11-01T10:43:19Z")
         );
         assert_eq!(versions[0].downloads, 160447);
         assert_eq!(versions[1].name, "v1");
-        assert_eq!(versions[1].version_type, ModpackVersionType::Release);
+        assert_eq!(versions[1].version_type, ProjectVersionType::Release);
     }
 
     #[test]

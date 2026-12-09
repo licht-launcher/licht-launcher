@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import type { ModpackVersionItem } from "@/lib/generated/ModpackVersionItem";
+import type { ProjectVersionItem } from "@/lib/generated/ProjectVersionItem";
 
 import { defaultVersionId } from "./default-version";
 
 function version(
   id: string,
-  versionType: ModpackVersionItem["versionType"],
-): ModpackVersionItem {
+  versionType: ProjectVersionItem["versionType"],
+): ProjectVersionItem {
   return {
     id,
     name: id,

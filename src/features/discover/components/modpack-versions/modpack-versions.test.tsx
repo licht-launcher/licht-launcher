@@ -4,12 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import { mockListLayout } from "@/features/discover/fixtures/list-layout";
 import { modpackVersions } from "@/features/discover/fixtures/modpacks";
-import type { ModpackVersionItem } from "@/lib/generated/ModpackVersionItem";
+import type { ProjectVersionItem } from "@/lib/generated/ProjectVersionItem";
 
 import { ModpackVersions } from "./modpack-versions";
 
 const { listModpackVersions } = vi.hoisted(() => ({
-  listModpackVersions: vi.fn<() => Promise<ModpackVersionItem[]>>(),
+  listModpackVersions: vi.fn<() => Promise<ProjectVersionItem[]>>(),
 }));
 
 vi.mock("@/api/commands", () => ({ listModpackVersions }));

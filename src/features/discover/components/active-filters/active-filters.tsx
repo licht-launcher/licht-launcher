@@ -7,7 +7,7 @@ import {
   CATEGORY_BY_VALUE,
   LOADER_LABELS,
 } from "@/features/discover/lib/filter-options";
-import type { ModpackSearchFilters } from "@/lib/generated/ModpackSearchFilters";
+import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
 import { SOURCE_LABELS } from "@/lib/modpack-sources";
 
 import { activeFiltersStyles } from "./active-filters.styles";
@@ -16,10 +16,10 @@ type ActiveFilter = {
   key: string;
   label: string;
   badge: ReactNode;
-  clear: Partial<ModpackSearchFilters>;
+  clear: Partial<ProjectSearchFilters>;
 };
 
-function activeFilters(filters: ModpackSearchFilters): ActiveFilter[] {
+function activeFilters(filters: ProjectSearchFilters): ActiveFilter[] {
   const remove = (
     <XIcon aria-hidden className={activeFiltersStyles.removeIcon} />
   );
@@ -80,8 +80,8 @@ export function ActiveFilters({
   filters,
   onChange,
 }: {
-  filters: ModpackSearchFilters;
-  onChange: (filters: ModpackSearchFilters) => void;
+  filters: ProjectSearchFilters;
+  onChange: (filters: ProjectSearchFilters) => void;
 }) {
   const active = activeFilters(filters);
   if (active.length === 0) return null;

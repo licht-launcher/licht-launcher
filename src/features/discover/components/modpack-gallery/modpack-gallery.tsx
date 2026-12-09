@@ -1,4 +1,4 @@
-import type { ModpackImage } from "@/lib/generated/ModpackImage";
+import type { ProjectImage } from "@/lib/generated/ProjectImage";
 
 import { modpackGalleryStyles } from "./modpack-gallery.styles";
 
@@ -6,7 +6,7 @@ import { modpackGalleryStyles } from "./modpack-gallery.styles";
 export function ModpackGallery({
   images,
 }: {
-  images: readonly ModpackImage[];
+  images: readonly ProjectImage[];
 }) {
   return (
     <ul aria-label="Gallery" className={modpackGalleryStyles.grid}>

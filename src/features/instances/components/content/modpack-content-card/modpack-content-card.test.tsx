@@ -9,14 +9,14 @@ import type { LinkedModpack } from "@/lib/generated/LinkedModpack";
 
 import { ModpackContentCard } from "./modpack-content-card";
 
-const getModpack = vi.hoisted(() => vi.fn());
+const getProject = vi.hoisted(() => vi.fn());
 const listModpackVersions = vi.hoisted(() => vi.fn());
 
 vi.mock("@/api/commands", () => ({
-  getModpack,
+  getProject,
   listModpackVersions,
   listModpackSources: vi.fn(),
-  searchModpacks: vi.fn(),
+  searchProjects: vi.fn(),
 }));
 
 const STORE: ModpackOrigin = {
@@ -77,7 +77,7 @@ function renderCard(
 }
 
 function mockStore() {
-  getModpack.mockResolvedValue({
+  getProject.mockResolvedValue({
     name: "Fabulously Optimized",
     author: "robotkoer",
     iconUrl: null,
@@ -90,7 +90,7 @@ function mockStore() {
 
 describe("ModpackContentCard", () => {
   beforeEach(() => {
-    getModpack.mockReset();
+    getProject.mockReset();
     listModpackVersions.mockReset();
   });
 
@@ -119,7 +119,7 @@ describe("ModpackContentCard", () => {
     expect(
       screen.getByRole("region", { name: "Modpack content" }),
     ).not.toHaveTextContent(/robotkoer/);
-    expect(getModpack).toHaveBeenCalledWith("modrinth", "fo");
+    expect(getProject).toHaveBeenCalledWith("modrinth", "fo");
   });
 
   it("shows the details saved at install right away, without asking the store", () => {
@@ -134,17 +134,17 @@ describe("ModpackContentCard", () => {
     expect(screen.getByText("Updated").nextElementSibling).toHaveTextContent(
       /ago$/,
     );
-    expect(getModpack).not.toHaveBeenCalled();
+    expect(getProject).not.toHaveBeenCalled();
     expect(listModpackVersions).not.toHaveBeenCalled();
   });
 
   it("still opens its content when the store cannot be reached", async () => {
-    getModpack.mockRejectedValue(new Error("offline"));
+    getProject.mockRejectedValue(new Error("offline"));
     listModpackVersions.mockRejectedValue(new Error("offline"));
 
     renderCard(STORE);
 
-    await waitFor(() => expect(getModpack).toHaveBeenCalled());
+    await waitFor(() => expect(getProject).toHaveBeenCalled());
     expect(screen.getByText("Version").nextElementSibling).toHaveTextContent(
       "Unknown",
     );
@@ -159,7 +159,7 @@ describe("ModpackContentCard", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("Version")).not.toBeInTheDocument();
     expect(screen.queryByText("Updated")).not.toBeInTheDocument();
-    expect(getModpack).not.toHaveBeenCalled();
+    expect(getProject).not.toHaveBeenCalled();
   });
 
   it("names an imported pack and its version from what its archive declared", () => {
@@ -177,7 +177,7 @@ describe("ModpackContentCard", () => {
       "2.1.0",
     );
     expect(screen.queryByText("Updated")).not.toBeInTheDocument();
-    expect(getModpack).not.toHaveBeenCalled();
+    expect(getProject).not.toHaveBeenCalled();
   });
 
   it("asks to view the modpack content", () => {

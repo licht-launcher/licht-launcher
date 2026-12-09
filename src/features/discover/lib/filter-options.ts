@@ -14,14 +14,13 @@ import {
   TextSearchIcon,
   UsersIcon,
 } from "lucide-react";
-
-import type { ModpackCategory } from "@/lib/generated/ModpackCategory";
 import type { ModpackLoader } from "@/lib/generated/ModpackLoader";
-import type { ModpackSort } from "@/lib/generated/ModpackSort";
+import type { ProjectCategory } from "@/lib/generated/ProjectCategory";
+import type { ProjectSort } from "@/lib/generated/ProjectSort";
 
 type Option<T extends string> = { value: T; label: string };
 
-export const SORT_OPTIONS: readonly (Option<ModpackSort> & {
+export const SORT_OPTIONS: readonly (Option<ProjectSort> & {
   icon: LucideIcon;
 })[] = [
   { value: "relevance", label: "Relevance", icon: TextSearchIcon },
@@ -37,7 +36,7 @@ export const LOADER_OPTIONS: readonly Option<ModpackLoader>[] = [
 ];
 
 /** Licht's shared categories, in the order the sidebar lists them. */
-export const CATEGORY_OPTIONS: readonly (Option<ModpackCategory> & {
+export const CATEGORY_OPTIONS: readonly (Option<ProjectCategory> & {
   icon: LucideIcon;
 })[] = [
   { value: "adventure", label: "Adventure", icon: CompassIcon },

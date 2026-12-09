@@ -5,7 +5,7 @@ import {
   formatDownloads,
   formatUpdatedAt,
 } from "@/features/discover/lib/format";
-import type { ModpackListItem } from "@/lib/generated/ModpackListItem";
+import type { ProjectListItem } from "@/lib/generated/ProjectListItem";
 import { formatTimeAgo } from "@/lib/time-ago";
 
 import { modpackRowStyles } from "./modpack-row.styles";
@@ -21,7 +21,7 @@ export function ModpackRow({
   modpack,
   now,
 }: {
-  modpack: ModpackListItem;
+  modpack: ProjectListItem;
   now: number;
 }) {
   const updated = formatTimeAgo(modpack.updatedAt, now);

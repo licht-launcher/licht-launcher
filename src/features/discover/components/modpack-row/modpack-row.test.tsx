@@ -9,11 +9,11 @@ import { describe, expect, it } from "vitest";
 
 import { ModpackRow } from "@/features/discover/components/modpack-row";
 import { modpackListItem } from "@/features/discover/fixtures/modpacks";
-import type { ModpackListItem } from "@/lib/generated/ModpackListItem";
+import type { ProjectListItem } from "@/lib/generated/ProjectListItem";
 
 const NOW = Date.parse("2026-11-04T12:00:00Z");
 
-function renderRow(modpack: ModpackListItem) {
+function renderRow(modpack: ProjectListItem) {
   const router = createRouter({
     routeTree: createRootRoute({
       component: () => <ModpackRow modpack={modpack} now={NOW} />,

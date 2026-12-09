@@ -10,14 +10,14 @@ import type { LinkedModpack } from "@/lib/generated/LinkedModpack";
 
 import { ModpackContentDialog } from "./modpack-content-dialog";
 
-const getModpack = vi.hoisted(() => vi.fn());
+const getProject = vi.hoisted(() => vi.fn());
 const listModpackVersions = vi.hoisted(() => vi.fn());
 
 vi.mock("@/api/commands", () => ({
-  getModpack,
+  getProject,
   listModpackVersions,
   listModpackSources: vi.fn(),
-  searchModpacks: vi.fn(),
+  searchProjects: vi.fn(),
 }));
 
 const IMPORTED: ModpackOrigin = { type: "modpackFile", source: "modrinth" };
@@ -131,7 +131,7 @@ describe("ModpackContentDialog", () => {
   });
 
   it("describes the pack, its version, provider and release age", async () => {
-    getModpack.mockResolvedValue({
+    getProject.mockResolvedValue({
       name: "Fabulously Optimized",
       author: "robotkoer",
       iconUrl: null,
@@ -176,7 +176,7 @@ describe("ModpackContentDialog", () => {
     expect(
       screen.getByRole("dialog", { name: "Modpack content" }),
     ).toHaveAccessibleDescription("All the Mods ATM 1.0 · CurseForge");
-    expect(getModpack).not.toHaveBeenCalled();
+    expect(getProject).not.toHaveBeenCalled();
   });
 
   it("describes an imported pack from what its archive declared", () => {
@@ -202,7 +202,7 @@ describe("ModpackContentDialog", () => {
     ).toHaveAccessibleDescription(
       "Imported modpack · Installed from a Modrinth file",
     );
-    expect(getModpack).not.toHaveBeenCalled();
+    expect(getProject).not.toHaveBeenCalled();
   });
 
   it("renders nothing while closed", () => {

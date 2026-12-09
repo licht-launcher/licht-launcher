@@ -1,11 +1,11 @@
-import type { ModpackDetails } from "@/lib/generated/ModpackDetails";
-import type { ModpackListItem } from "@/lib/generated/ModpackListItem";
-import type { ModpackSearchPage } from "@/lib/generated/ModpackSearchPage";
-import type { ModpackVersionItem } from "@/lib/generated/ModpackVersionItem";
+import type { ProjectDetails } from "@/lib/generated/ProjectDetails";
+import type { ProjectListItem } from "@/lib/generated/ProjectListItem";
+import type { ProjectSearchPage } from "@/lib/generated/ProjectSearchPage";
+import type { ProjectVersionItem } from "@/lib/generated/ProjectVersionItem";
 
 export function modpackListItem(
-  overrides: Partial<ModpackListItem> = {},
-): ModpackListItem {
+  overrides: Partial<ProjectListItem> = {},
+): ProjectListItem {
   return {
     id: "1KVo5zza",
     source: "modrinth",
@@ -22,8 +22,8 @@ export function modpackListItem(
 }
 
 export function modpackSearchPage(
-  overrides: Partial<ModpackSearchPage> = {},
-): ModpackSearchPage {
+  overrides: Partial<ProjectSearchPage> = {},
+): ProjectSearchPage {
   return {
     items: [
       modpackListItem(),
@@ -45,8 +45,8 @@ export function modpackSearchPage(
 }
 
 export function modpackDetails(
-  overrides: Partial<ModpackDetails> = {},
-): ModpackDetails {
+  overrides: Partial<ProjectDetails> = {},
+): ProjectDetails {
   return {
     id: "1KVo5zza",
     source: "modrinth",
@@ -84,7 +84,7 @@ export function modpackDetails(
   };
 }
 
-export function modpackVersions(): ModpackVersionItem[] {
+export function modpackVersions(): ProjectVersionItem[] {
   return [
     {
       id: "v7",

@@ -14,13 +14,13 @@ mod types;
 pub(crate) mod workspace;
 
 pub use curseforge::{CURSEFORGE_API_KEY_ENV, CURSEFORGE_INDEX_FILE, install_curseforge_files};
-pub use discovery::{available_modpack_sources, get_modpack, search_modpacks};
+pub use discovery::{available_modpack_sources, get_project, search_projects};
 pub use mrpack::{
     MODPACK_INDEX_FILE, apply_mrpack_loader, install_mrpack_files, mrpack_download_tasks,
 };
 pub use types::{
-    ModpackCategory, ModpackDetails, ModpackListItem, ModpackLoader, ModpackSearchFilters,
-    ModpackSearchPage, ModpackSort, ModpackSource, ModpackVersionItem,
+    ModpackLoader, ModpackSource, ProjectCategory, ProjectDetails, ProjectListItem,
+    ProjectSearchFilters, ProjectSearchPage, ProjectSort, ProjectVersionItem,
 };
 
 use reqwest::Client;
@@ -43,7 +43,7 @@ pub(crate) struct PackVersion {
 /// version is the store's name even when a manifest declares one, so it matches
 /// what `refresh_linked_modpack_version` keeps it in line with.
 fn linked_modpack(
-    store: Option<&ModpackDetails>,
+    store: Option<&ProjectDetails>,
     archive: Option<LinkedModpack>,
     version: PackVersion,
 ) -> Option<LinkedModpack> {
@@ -75,9 +75,9 @@ async fn store_details(
     context: &crate::InstallationContext,
     source: ModpackSource,
     project_id: &str,
-) -> Result<Option<ModpackDetails>> {
+) -> Result<Option<ProjectDetails>> {
     match context
-        .metadata(get_modpack(client, source, project_id))
+        .metadata(get_project(client, source, project_id))
         .await
     {
         Ok(details) => Ok(Some(details)),
@@ -104,7 +104,7 @@ pub async fn list_modpack_versions(
     client: &Client,
     source: ModpackSource,
     project_id: &str,
-) -> Result<Vec<ModpackVersionItem>> {
+) -> Result<Vec<ProjectVersionItem>> {
     let mut versions = match source {
         ModpackSource::Modrinth => modrinth::list_modrinth_versions(client, project_id).await?,
         ModpackSource::Curseforge => {
@@ -621,8 +621,8 @@ mod tests {
         assert_eq!(refresh("Homestead 2.0.1", " "), None);
     }
 
-    fn details(author: &str) -> ModpackDetails {
-        ModpackDetails {
+    fn details(author: &str) -> ProjectDetails {
+        ProjectDetails {
             id: "fo".into(),
             source: ModpackSource::Modrinth,
             name: "Fabulously Optimized".into(),

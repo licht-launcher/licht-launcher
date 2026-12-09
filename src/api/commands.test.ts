@@ -29,8 +29,8 @@ import {
   getInstancePlatform,
   getLastPlayedFolder,
   getLogsFolder,
-  getModpack,
   getPlayerHead,
+  getProject,
   getSettings,
   getStartupProgress,
   installAppUpdate,
@@ -77,7 +77,7 @@ import {
   runtimeJava,
   saveInstance,
   saveSettings,
-  searchModpacks,
+  searchProjects,
   setActiveMicrosoftAccount,
   setInstanceIcon,
   setLastPlayedFolder,
@@ -91,7 +91,7 @@ import { appUpdateState } from "@/features/updater/fixtures/state";
 import type { DownloadJobSnapshot } from "@/lib/generated/DownloadJobSnapshot";
 import type { InstanceContentEntry } from "@/lib/generated/InstanceContentEntry";
 import type { InstanceContentUpdate } from "@/lib/generated/InstanceContentUpdate";
-import type { ModpackSearchFilters } from "@/lib/generated/ModpackSearchFilters";
+import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -314,15 +314,15 @@ describe("launcher commands", () => {
       name: "Cobblemon",
       path: "C:\\packs\\cobble.mrpack",
     });
-    const filters: ModpackSearchFilters = {
+    const filters: ProjectSearchFilters = {
       gameVersion: "1.20.1",
       loaders: ["fabric"],
       categories: ["magic"],
       source: null,
       sort: "updated",
     };
-    await searchModpacks("cobble", 2, filters);
-    expect(invoke).toHaveBeenCalledWith("search_modpacks", {
+    await searchProjects("cobble", 2, filters);
+    expect(invoke).toHaveBeenCalledWith("search_projects", {
       query: "cobble",
       page: 2,
       filters,
@@ -330,8 +330,8 @@ describe("launcher commands", () => {
     vi.mocked(invoke).mockResolvedValueOnce(["modrinth"]);
     await expect(listModpackSources()).resolves.toEqual(["modrinth"]);
     expect(invoke).toHaveBeenCalledWith("modpack_sources");
-    await getModpack("curseforge", "381671");
-    expect(invoke).toHaveBeenCalledWith("get_modpack", {
+    await getProject("curseforge", "381671");
+    expect(invoke).toHaveBeenCalledWith("get_project", {
       source: "curseforge",
       projectId: "381671",
     });

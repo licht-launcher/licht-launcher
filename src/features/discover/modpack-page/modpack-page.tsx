@@ -27,8 +27,8 @@ import { hasInstalledModpack } from "@/features/discover/lib/installed-modpack";
 import { useInstanceList } from "@/features/new-instance/hooks/use-instance-names";
 import { uniqueName } from "@/features/new-instance/model/create-state";
 import { friendlyError, messageOf } from "@/lib/errors";
-import type { ModpackDetails } from "@/lib/generated/ModpackDetails";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
+import type { ProjectDetails } from "@/lib/generated/ProjectDetails";
 
 import { modpackPageStyles } from "./modpack-page.styles";
 
@@ -61,7 +61,7 @@ export function ModpackPage({
   );
 }
 
-function ModpackContent({ modpack }: { modpack: ModpackDetails }) {
+function ModpackContent({ modpack }: { modpack: ProjectDetails }) {
   const versions = useModpackVersions(modpack.source, modpack.id);
   const instanceList = useInstanceList();
   const instances = instanceList.data ?? [];
