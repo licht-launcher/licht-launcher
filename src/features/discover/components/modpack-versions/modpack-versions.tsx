@@ -30,7 +30,10 @@ const TYPE_LABELS: Record<ProjectVersionType, string> = {
   alpha: "Alpha",
 };
 
-/** Every version of a pack, newest first, each with its own Install button. */
+/**
+ * Every version of a project, newest first. With `onInstall`, each has its
+ * own Install button.
+ */
 export function ModpackVersions({
   source,
   projectId,
@@ -41,7 +44,7 @@ export function ModpackVersions({
   projectId: string;
   /** The library list or an install is still in progress. */
   installing?: boolean;
-  onInstall: (versionId: string) => void;
+  onInstall?: (versionId: string) => void;
 }) {
   const versions = useModpackVersions(source, projectId);
 
@@ -66,7 +69,11 @@ export function ModpackVersions({
       <EmptyState
         icon={<LayersIcon />}
         title="No versions yet"
-        description="This pack has no versions to install."
+        description={
+          onInstall
+            ? "This pack has no versions to install."
+            : "No versions have been published yet."
+        }
       />
     );
   }
@@ -86,7 +93,7 @@ function VersionTable({
 }: {
   versions: readonly ProjectVersionItem[];
   installing: boolean;
-  onInstall: (versionId: string) => void;
+  onInstall?: (versionId: string) => void;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   // One clock per table, so every row's "… ago" counts from the same moment.
@@ -126,9 +133,11 @@ function VersionTable({
             <th scope="col" className={modpackVersionsStyles.headCell}>
               Downloads
             </th>
-            <th scope="col" className={modpackVersionsStyles.headCell}>
-              <span className={modpackVersionsStyles.srOnly}>Actions</span>
-            </th>
+            {onInstall && (
+              <th scope="col" className={modpackVersionsStyles.headCell}>
+                <span className={modpackVersionsStyles.srOnly}>Actions</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody
@@ -189,19 +198,21 @@ function VersionTable({
                 <td className={modpackVersionsStyles.number}>
                   {formatDownloads(version.downloads)}
                 </td>
-                <td className={modpackVersionsStyles.action}>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Install ${version.name}`}
-                    disabled={installing}
-                    onClick={() => onInstall(version.id)}
-                  >
-                    <DownloadIcon aria-hidden />
-                    Install
-                  </Button>
-                </td>
+                {onInstall && (
+                  <td className={modpackVersionsStyles.action}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Install ${version.name}`}
+                      disabled={installing}
+                      onClick={() => onInstall(version.id)}
+                    >
+                      <DownloadIcon aria-hidden />
+                      Install
+                    </Button>
+                  </td>
+                )}
               </tr>
             );
           })}

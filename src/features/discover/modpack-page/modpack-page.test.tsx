@@ -102,7 +102,7 @@ describe("Modpack page", () => {
 
   it("shows the pack's header, description and sidebar", async () => {
     mockModpack(() => Promise.resolve(modpackDetails()));
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
 
     expect(
       await screen.findByRole("heading", {
@@ -136,7 +136,7 @@ describe("Modpack page", () => {
 
   it("counts versions on their tab and shows the gallery on its own", async () => {
     mockModpack(() => Promise.resolve(modpackDetails()));
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
 
     expect(
       await screen.findByRole("tab", { name: "Versions 2" }),
@@ -154,7 +154,7 @@ describe("Modpack page", () => {
 
   it("has no gallery tab when the pack has no images", async () => {
     mockModpack(() => Promise.resolve(modpackDetails({ gallery: [] })));
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
 
     await screen.findByRole("tab", { name: "Description" });
     expect(
@@ -164,7 +164,7 @@ describe("Modpack page", () => {
 
   it("opens the project page in the system browser", async () => {
     mockModpack(() => Promise.resolve(modpackDetails()));
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
 
     fireEvent.click(
       await screen.findByRole("button", { name: "Open on Modrinth" }),
@@ -179,7 +179,7 @@ describe("Modpack page", () => {
 
   it("does not reload the pack or its versions when the window regains focus", async () => {
     mockModpack(() => Promise.resolve(modpackDetails()));
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
     await screen.findByRole("tab", { name: /Versions 2/ });
     const calls = () =>
       invoke.mock.calls.filter(
@@ -199,7 +199,7 @@ describe("Modpack page", () => {
 
   it("installs the newest release under the pack's name without a dialog", async () => {
     mockInstall();
-    const { router } = await renderAt("/discover/modrinth/1KVo5zza");
+    const { router } = await renderAt("/discover/modpacks/modrinth/1KVo5zza");
     await clickInstall();
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -234,7 +234,7 @@ describe("Modpack page", () => {
         older,
       ]),
     );
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
     await clickInstall();
 
     await waitFor(() =>
@@ -248,7 +248,7 @@ describe("Modpack page", () => {
   it("installs the version chosen on the Versions tab", async () => {
     mockListLayout();
     mockInstall();
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
 
     fireEvent.mouseDown(await screen.findByRole("tab", { name: /Versions/ }));
     fireEvent.click(
@@ -283,7 +283,7 @@ describe("Modpack page", () => {
       }
       return undefined;
     });
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
     await clickInstall();
 
     await waitFor(() =>
@@ -296,7 +296,7 @@ describe("Modpack page", () => {
 
   it("asks before installing a modpack that is already in the library", async () => {
     mockInstalledPack();
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
     await clickInstall();
 
     const dialog = await screen.findByRole("dialog", {
@@ -325,7 +325,7 @@ describe("Modpack page", () => {
 
   it("does not install when the user cancels the existing-instance question", async () => {
     mockInstalledPack();
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
     await clickInstall();
 
     const dialog = await screen.findByRole("dialog", {
@@ -345,7 +345,7 @@ describe("Modpack page", () => {
   it("asks again when an older version is installed for a pack already in the library", async () => {
     mockListLayout();
     mockInstalledPack();
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
 
     fireEvent.mouseDown(await screen.findByRole("tab", { name: /Versions/ }));
     fireEvent.click(
@@ -367,7 +367,7 @@ describe("Modpack page", () => {
   it("explains when the pack has no versions to install", async () => {
     vi.mocked(toast.error).mockClear();
     mockInstall(() => Promise.resolve([]));
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
     await clickInstall();
 
     expect(toast.error).toHaveBeenCalledWith(
@@ -382,7 +382,7 @@ describe("Modpack page", () => {
   it("explains when versions could not be listed", async () => {
     vi.mocked(toast.error).mockClear();
     mockInstall(() => Promise.reject("HTTP request failed"));
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
     await clickInstall();
 
     expect(toast.error).toHaveBeenCalledWith(
@@ -416,11 +416,11 @@ describe("Modpack page", () => {
       }
       return undefined;
     });
-    const { router } = await renderAt("/discover/modrinth/other");
+    const { router } = await renderAt("/discover/modpacks/modrinth/other");
     await screen.findByRole("heading", { level: 1, name: "Other Pack" });
     await router.navigate({
-      to: "/discover/$source/$projectId",
-      params: { source: "modrinth", projectId: "1KVo5zza" },
+      to: "/discover/$kind/$source/$projectId",
+      params: { kind: "modpacks", source: "modrinth", projectId: "1KVo5zza" },
     });
     await clickInstall();
 
@@ -438,7 +438,7 @@ describe("Modpack page", () => {
 
   it("explains when the pack cannot be loaded", async () => {
     mockModpack(() => Promise.reject("HTTP request failed"));
-    await renderAt("/discover/modrinth/1KVo5zza");
+    await renderAt("/discover/modpacks/modrinth/1KVo5zza");
 
     expect(
       await screen.findByRole("status", {
@@ -449,10 +449,57 @@ describe("Modpack page", () => {
 
   it("rejects links with an unknown source without calling the backend", async () => {
     mockModpack(() => Promise.resolve(modpackDetails()));
-    await renderAt("/discover/ftb/123");
+    await renderAt("/discover/modpacks/ftb/123");
 
     expect(
-      await screen.findByRole("status", { name: "Modpack not found" }),
+      await screen.findByRole("status", { name: "Project not found" }),
+    ).toBeInTheDocument();
+    expect(invoke).not.toHaveBeenCalledWith("get_project", expect.anything());
+  });
+
+  it("shows a mod's page without install actions", async () => {
+    mockListLayout();
+    mockModpack(() =>
+      Promise.resolve(
+        modpackDetails({ projectUrl: "https://modrinth.com/mod/sodium" }),
+      ),
+    );
+    await renderAt("/discover/mods/modrinth/AANobbMI");
+
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Fabulously Optimized",
+    });
+    expect(invoke).toHaveBeenCalledWith("get_project", {
+      source: "modrinth",
+      kind: "mod",
+      projectId: "AANobbMI",
+    });
+    expect(
+      screen.getByRole("complementary", { name: "About this mod" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Open on Modrinth" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Install" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Versions 2" }));
+
+    const versions = await screen.findByRole("table", { name: "Versions" });
+    expect(within(versions).getAllByRole("row")).toHaveLength(3);
+    expect(
+      within(versions).queryByRole("button", { name: /^Install / }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("rejects links with an unknown kind without calling the backend", async () => {
+    mockModpack(() => Promise.resolve(modpackDetails()));
+    await renderAt("/discover/plugins/modrinth/1KVo5zza");
+
+    expect(
+      await screen.findByRole("status", { name: "Project not found" }),
     ).toBeInTheDocument();
     expect(invoke).not.toHaveBeenCalledWith("get_project", expect.anything());
   });

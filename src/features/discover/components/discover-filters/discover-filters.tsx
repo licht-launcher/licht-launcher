@@ -25,7 +25,10 @@ import {
   withSource,
 } from "@/features/discover/lib/discover-search";
 import {
-  CATEGORY_OPTIONS,
+  type CategoryOption,
+  categoryOptions,
+  isResolution,
+  kindHasLoaders,
   LOADER_OPTIONS,
 } from "@/features/discover/lib/filter-options";
 import { versionsQueryOptions } from "@/features/instances/lib/versions-query";
@@ -63,6 +66,8 @@ export function DiscoverFilters({
   function update(patch: Partial<ProjectSearchFilters>) {
     onChange({ ...filters, ...patch });
   }
+  const categories = categoryOptions(filters.kind);
+  const resolutions = categories.filter((option) => isResolution(option.value));
 
   return (
     <aside aria-label="Filters" className={discoverFiltersStyles.root}>
@@ -118,93 +123,131 @@ export function DiscoverFilters({
               />
             )}
           </FilterGroup>
-          <FilterGroup title="Loader">
-            {(labelId) => (
-              <ul
-                aria-labelledby={labelId}
-                className={discoverFiltersStyles.loaders}
-              >
-                {LOADER_OPTIONS.map((option) => {
-                  const pressed = filters.loaders.includes(option.value);
-                  return (
-                    <li key={option.value}>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-pressed={pressed}
-                        className={cn(
-                          discoverFiltersStyles.loader,
-                          pressed && LOADER_TONES[option.value],
-                        )}
-                        onClick={() =>
-                          update({
-                            loaders: toggleLoader(
-                              filters.loaders,
-                              option.value,
-                            ),
-                          })
-                        }
-                      >
-                        <PlatformIcon
-                          platform={option.value}
-                          className={discoverFiltersStyles.loaderIcon}
-                        />
-                        {option.label}
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </FilterGroup>
+          {kindHasLoaders(filters.kind) && (
+            <FilterGroup title="Loader">
+              {(labelId) => (
+                <ul
+                  aria-labelledby={labelId}
+                  className={discoverFiltersStyles.loaders}
+                >
+                  {LOADER_OPTIONS.map((option) => {
+                    const pressed = filters.loaders.includes(option.value);
+                    return (
+                      <li key={option.value}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          aria-pressed={pressed}
+                          className={cn(
+                            discoverFiltersStyles.loader,
+                            pressed && LOADER_TONES[option.value],
+                          )}
+                          onClick={() =>
+                            update({
+                              loaders: toggleLoader(
+                                filters.loaders,
+                                option.value,
+                              ),
+                            })
+                          }
+                        >
+                          <PlatformIcon
+                            platform={option.value}
+                            className={discoverFiltersStyles.loaderIcon}
+                          />
+                          {option.label}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </FilterGroup>
+          )}
           <FilterGroup title="Category">
             {(labelId) => (
-              <ul
-                aria-labelledby={labelId}
-                className={discoverFiltersStyles.categories}
-              >
-                {CATEGORY_OPTIONS.map((option) => {
-                  const pressed = filters.categories.includes(option.value);
-                  const searchable = categorySearchable(
-                    option.value,
-                    filters.source,
-                  );
-                  return (
-                    <li key={option.value}>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-pressed={pressed}
-                        disabled={!searchable}
-                        title={
-                          searchable
-                            ? undefined
-                            : `${SOURCE_LABELS.curseforge} has no ${option.label} category`
-                        }
-                        className={discoverFiltersStyles.category}
-                        onClick={() =>
-                          update({
-                            categories: toggleCategory(
-                              filters.categories,
-                              option.value,
-                            ),
-                          })
-                        }
-                      >
-                        <option.icon aria-hidden />
-                        {option.label}
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <CategoryList
+                labelId={labelId}
+                options={categories.filter(
+                  (option) => !isResolution(option.value),
+                )}
+                filters={filters}
+                onChange={onChange}
+              />
             )}
           </FilterGroup>
+          {resolutions.length > 0 && (
+            <FilterGroup title="Resolution">
+              {(labelId) => (
+                <CategoryList
+                  labelId={labelId}
+                  options={resolutions}
+                  filters={filters}
+                  onChange={onChange}
+                />
+              )}
+            </FilterGroup>
+          )}
         </div>
       </ScrollArea>
     </aside>
+  );
+}
+
+/** Toggle buttons for `options`; ones the chosen source lacks are disabled. */
+function CategoryList({
+  labelId,
+  options,
+  filters,
+  onChange,
+}: {
+  labelId: string;
+  options: readonly CategoryOption[];
+  filters: ProjectSearchFilters;
+  onChange: (filters: ProjectSearchFilters) => void;
+}) {
+  return (
+    <ul aria-labelledby={labelId} className={discoverFiltersStyles.categories}>
+      {options.map((option) => {
+        const pressed = filters.categories.includes(option.value);
+        const searchable = categorySearchable(
+          filters.kind,
+          option.value,
+          filters.source,
+        );
+        return (
+          <li key={option.value}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-pressed={pressed}
+              disabled={!searchable}
+              title={
+                searchable
+                  ? undefined
+                  : `${SOURCE_LABELS.curseforge} has no ${option.label} category`
+              }
+              className={discoverFiltersStyles.category}
+              onClick={() =>
+                onChange({
+                  ...filters,
+                  categories: toggleCategory(
+                    filters.kind,
+                    filters.categories,
+                    option.value,
+                  ),
+                })
+              }
+            >
+              <option.icon aria-hidden />
+              {option.label}
+            </Button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { kindSlug } from "@/features/discover/lib/discover-search";
 import { lastDiscoverSearch } from "@/features/discover/lib/last-search";
 import { useUploadInstance } from "@/features/new-instance/hooks/use-upload-instance";
 
@@ -42,7 +43,11 @@ export function CreateInstanceMenu({
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={() => {
-            void navigate({ to: "/discover", search: lastDiscoverSearch() });
+            void navigate({
+              to: "/discover/$kind",
+              params: { kind: kindSlug("modpack") },
+              search: lastDiscoverSearch("modpack"),
+            });
           }}
         >
           <BoxesIcon aria-hidden />

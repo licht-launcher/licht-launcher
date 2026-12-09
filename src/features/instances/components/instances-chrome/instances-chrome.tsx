@@ -13,7 +13,8 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
-import { lastDiscoverSearch } from "@/features/discover/lib/last-search";
+import { kindSlug } from "@/features/discover/lib/discover-search";
+import { lastDiscoverKind } from "@/features/discover/lib/last-search";
 import { DownloadsPopover } from "@/features/downloads/components/downloads-popover";
 import { STORAGE_LOADING_PREVIEW_EVENT } from "@/features/downloads/hooks/use-storage-loading-preview";
 import type {
@@ -332,8 +333,11 @@ export function InstancesChrome({ children }: { children: ReactNode }) {
             }}
             discoverActive={discoverActive}
             onOpenDiscover={() => {
-              if (pathname === "/discover") return;
-              void navigate({ to: "/discover", search: lastDiscoverSearch() });
+              if (pathname === `/discover/${kindSlug(lastDiscoverKind())}`) {
+                return;
+              }
+              // Discover redirects to the tab used last, with its search.
+              void navigate({ to: "/discover" });
             }}
             onOpenSettings={dialogs.openGlobalSettings}
           />
