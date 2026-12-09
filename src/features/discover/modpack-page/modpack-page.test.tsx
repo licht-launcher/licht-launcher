@@ -492,6 +492,12 @@ describe("Modpack page", () => {
     expect(
       within(versions).queryByRole("button", { name: /^Install / }),
     ).not.toBeInTheDocument();
+    // Only the builds that ship as a mod, not the project's data pack ones.
+    expect(invoke).toHaveBeenCalledWith("list_modpack_versions", {
+      source: "modrinth",
+      kind: "mod",
+      projectId: modpackDetails().id,
+    });
   });
 
   it("rejects links with an unknown kind without calling the backend", async () => {

@@ -22,7 +22,9 @@ these public API requests. [CurseForge](CURSEFORGE.md) is a separate integration
   features or performance impact, are not read as categories. The sort maps to `index=downloads|updated|relevance`.
   Version lists come from `GET /v2/project/{id}/version` (the id percent-encoded
   as one path segment) and expose game versions, loaders, the release channel
-  (`version_type`), the publish date and downloads, newest first.
+  (`version_type`), the publish date and downloads, newest first. A project
+  with both mod and data pack builds lists only the versions whose loaders
+  include `datapack` as a data pack, and only the others as a mod.
 - Project details come from `GET /v2/project/{id}`; the id is percent-encoded as a
   single path segment and the project must be of the kind asked for. A data
   pack is a `mod` project whose loaders include `datapack`. The author name comes

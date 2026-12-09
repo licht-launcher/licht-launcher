@@ -567,6 +567,29 @@ describe("Discover page", () => {
     );
   });
 
+  it("opens a search link without a kind on the modpacks tab", async () => {
+    mockSearch(() => Promise.resolve(modpackSearchPage()));
+    const { router } = await renderAt(`/discover?q=atm&categories=${MAGIC}`);
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/discover/modpacks"),
+    );
+    expect(router.state.location.search).toEqual({
+      q: "atm",
+      categories: ["magic"],
+    });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("search_projects", {
+        query: "atm",
+        page: 1,
+        filters: {
+          ...DEFAULT_SEARCH_FILTERS,
+          categories: ["magic"],
+        },
+      }),
+    );
+  });
+
   it("explains an address with an unknown kind without searching", async () => {
     mockSearch(() => Promise.resolve(modpackSearchPage()));
     await renderAt("/discover/plugins");

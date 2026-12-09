@@ -68,6 +68,7 @@ describe("ChangeModpackVersionDialog", () => {
     expect(onSave).toHaveBeenCalledWith("v16");
     expect(invoke).toHaveBeenCalledWith("list_modpack_versions", {
       source: "modrinth",
+      kind: "modpack",
       projectId: "fo",
     });
   });

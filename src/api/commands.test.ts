@@ -337,9 +337,10 @@ describe("launcher commands", () => {
       kind: "modpack",
       projectId: "381671",
     });
-    await listModpackVersions("modrinth", "ABC");
+    await listModpackVersions("modrinth", "datapack", "ABC");
     expect(invoke).toHaveBeenCalledWith("list_modpack_versions", {
       source: "modrinth",
+      kind: "datapack",
       projectId: "ABC",
     });
     await createInstanceFromModpack({

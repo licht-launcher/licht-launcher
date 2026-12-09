@@ -11,6 +11,7 @@ import type { ModpackLoader } from "@/lib/generated/ModpackLoader";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
 import type { ProjectCategory } from "@/lib/generated/ProjectCategory";
 import type { ProjectKind } from "@/lib/generated/ProjectKind";
+import { CURSEFORGE_CATEGORIES } from "@/lib/generated/ProjectKindCategories";
 import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
 import type { ProjectSort } from "@/lib/generated/ProjectSort";
 
@@ -149,50 +150,6 @@ export function toggleCategory(
     option === category ? !chosen : categories.includes(option),
   );
 }
-
-/**
- * The categories CurseForge has a match for in each kind's class; mirrors the
- * core's mapping (see docs/integrations/CURSEFORGE.md).
- */
-const CURSEFORGE_CATEGORIES: Record<ProjectKind, readonly ProjectCategory[]> = {
-  modpack: [
-    "adventure",
-    "challenging",
-    "combat",
-    "kitchenSink",
-    "lightweight",
-    "magic",
-    "multiplayer",
-    "quests",
-    "technology",
-  ],
-  mod: [
-    "adventure",
-    "equipment",
-    "food",
-    "library",
-    "magic",
-    "mobs",
-    "optimization",
-    "storage",
-    "technology",
-    "transportation",
-    "utility",
-    "worldgen",
-  ],
-  resourcePack: [
-    "modded",
-    "realistic",
-    "resolution16x",
-    "resolution32x",
-    "resolution64x",
-    "resolution128x",
-    "resolution256x",
-    "resolution512xOrHigher",
-  ],
-  shader: ["fantasy", "realistic", "vanillaLike"],
-  datapack: ["adventure", "library", "magic", "technology", "utility"],
-};
 
 /** Whether a search of `kind` limited to `source` can narrow by `category`. */
 export function categorySearchable(

@@ -13,7 +13,9 @@ mod secure_download;
 mod types;
 pub(crate) mod workspace;
 
-pub use curseforge::{CURSEFORGE_API_KEY_ENV, CURSEFORGE_INDEX_FILE, install_curseforge_files};
+pub use curseforge::{
+    CURSEFORGE_API_KEY_ENV, CURSEFORGE_INDEX_FILE, curseforge_categories, install_curseforge_files,
+};
 pub use discovery::{available_modpack_sources, get_project, search_projects};
 pub use mrpack::{
     MODPACK_INDEX_FILE, apply_mrpack_loader, install_mrpack_files, mrpack_download_tasks,
@@ -104,14 +106,18 @@ pub(crate) fn remove_legacy_index(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Every version of a pack, newest first (undated versions last).
+/// Every version of a project that ships as `kind`, newest first (undated
+/// versions last).
 pub async fn list_modpack_versions(
     client: &Client,
     source: ModpackSource,
+    kind: ProjectKind,
     project_id: &str,
 ) -> Result<Vec<ProjectVersionItem>> {
     let mut versions = match source {
-        ModpackSource::Modrinth => modrinth::list_modrinth_versions(client, project_id).await?,
+        ModpackSource::Modrinth => {
+            modrinth::list_modrinth_versions(client, kind, project_id).await?
+        }
         ModpackSource::Curseforge => {
             curseforge::list_curseforge_versions(client, project_id).await?
         }
@@ -136,7 +142,13 @@ pub async fn refresh_linked_modpack_version(
     else {
         return Ok(None);
     };
-    let versions = list_modpack_versions(client, linked.source, &linked.project_id).await?;
+    let versions = list_modpack_versions(
+        client,
+        linked.source,
+        ProjectKind::Modpack,
+        &linked.project_id,
+    )
+    .await?;
     let Some(renamed) = versions
         .iter()
         .find(|version| version.id == linked.version_id)

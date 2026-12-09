@@ -82,12 +82,13 @@ export function useProject(
 
 export function useModpackVersions(
   source: ModpackSource,
+  kind: ProjectKind,
   projectId: string,
   enabled = true,
 ) {
   return useQuery({
-    queryKey: ["modpacks", "versions", source, projectId],
-    queryFn: () => listModpackVersions(source, projectId),
+    queryKey: ["modpacks", "versions", source, kind, projectId],
+    queryFn: () => listModpackVersions(source, kind, projectId),
     enabled,
     ...PACK_QUERY_OPTIONS,
   });

@@ -71,7 +71,11 @@ function VersionForm({
   onCancel: () => void;
   onSave: (versionId: string) => void;
 }) {
-  const versions = useModpackVersions(origin.source, origin.projectId);
+  const versions = useModpackVersions(
+    origin.source,
+    "modpack",
+    origin.projectId,
+  );
   const [selected, setSelected] = useState(origin.versionId);
 
   return (

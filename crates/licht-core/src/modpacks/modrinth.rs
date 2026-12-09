@@ -457,6 +457,7 @@ async fn fetch_text(client: &Client, url: Url, label: &str) -> Result<String> {
 
 pub(super) async fn list_modrinth_versions(
     client: &Client,
+    kind: ProjectKind,
     project_id: &str,
 ) -> Result<Vec<ProjectVersionItem>> {
     let mut url = project_endpoint(project_id)?;
@@ -466,20 +467,27 @@ pub(super) async fn list_modrinth_versions(
         })?
         .push("version");
     let body = fetch_text(client, url, "modrinth_versions").await?;
-    parse_versions(&body)
+    parse_versions(&body, kind)
 }
 
-pub(super) fn parse_versions(body: &str) -> Result<Vec<ProjectVersionItem>> {
+/// Whether a version ships for `kind`: a project with both data pack and mod
+/// builds lists the first on its data pack page and the second on its mod page.
+fn is_kind_version(entry: &VersionEntry, kind: ProjectKind) -> bool {
+    let datapack = |loader: &String| loader == "datapack";
+    match kind {
+        ProjectKind::Datapack => entry.loaders.iter().any(datapack),
+        ProjectKind::Mod => entry.loaders.iter().any(|loader| !datapack(loader)),
+        _ => true,
+    }
+}
+
+pub(super) fn parse_versions(body: &str, kind: ProjectKind) -> Result<Vec<ProjectVersionItem>> {
     let entries: Vec<VersionEntry> = serde_json::from_str(body).map_err(CoreError::LoaderJson)?;
     Ok(entries
         .into_iter()
+        .filter(|entry| is_kind_version(entry, kind))
         .map(|entry| {
-            let mut loaders = Vec::new();
-            for slug in &entry.loaders {
-                if let Some(loader) = loader_from_slug(slug) {
-                    push_unique(&mut loaders, loader);
-                }
-            }
+            let loaders = loaders_from_slugs(kind, &entry.loaders);
             ProjectVersionItem {
                 name: entry
                     .version_number
@@ -509,7 +517,11 @@ pub(super) async fn download_modrinth_mrpack_to(
     context: &crate::InstallationContext,
 ) -> Result<super::PackVersion> {
     let versions = context
-        .metadata(list_modrinth_versions(client, project_id))
+        .metadata(list_modrinth_versions(
+            client,
+            ProjectKind::Modpack,
+            project_id,
+        ))
         .await?;
     let version = versions
         .into_iter()
@@ -840,6 +852,7 @@ mod tests {
                "version_type":"beta","date_published":"2026-11-01T10:43:19Z","downloads":160447},
               {"id":"v1","game_versions":["1.20.1"],"loaders":["fabric"],"version_type":"release"}
             ]"#,
+            ProjectKind::Modpack,
         )
         .expect("ok");
         assert_eq!(versions[0].name, "2.0.0-beta");
@@ -861,10 +874,42 @@ mod tests {
               {"id":"v3","name":"Homestead 2.0.1","version_number":"2.0.1"},
               {"id":"v2","name":"Homestead 2.0","version_number":" "}
             ]"#,
+            ProjectKind::Modpack,
         )
         .expect("ok");
         assert_eq!(versions[0].name, "2.0.1");
         assert_eq!(versions[1].name, "Homestead 2.0");
+    }
+
+    #[test]
+    fn a_data_pack_lists_only_its_data_pack_builds() {
+        let body = r#"[
+          {"id":"pack","loaders":["datapack"]},
+          {"id":"jar","loaders":["fabric","quilt"]},
+          {"id":"both","loaders":["datapack","neoforge"]}
+        ]"#;
+        let ids = |kind| {
+            parse_versions(body, kind)
+                .expect("ok")
+                .into_iter()
+                .map(|version| (version.id, version.loaders))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            ids(ProjectKind::Datapack),
+            vec![("pack".into(), vec![]), ("both".into(), vec![])]
+        );
+        assert_eq!(
+            ids(ProjectKind::Mod),
+            vec![
+                (
+                    "jar".into(),
+                    vec![ModpackLoader::Fabric, ModpackLoader::Quilt]
+                ),
+                ("both".into(), vec![ModpackLoader::Neoforge])
+            ]
+        );
+        assert_eq!(ids(ProjectKind::Modpack).len(), 3);
     }
 
     #[test]

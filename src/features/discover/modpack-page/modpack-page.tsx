@@ -65,6 +65,7 @@ export function ModpackPage({
       ) : (
         <ModpackContent
           modpack={modpack.data}
+          kind={kind}
           singular={singular}
           installable={kind === "modpack"}
         />
@@ -75,14 +76,16 @@ export function ModpackPage({
 
 function ModpackContent({
   modpack,
+  kind,
   singular,
   installable,
 }: {
   modpack: ProjectDetails;
+  kind: ProjectKind;
   singular: string;
   installable: boolean;
 }) {
-  const versions = useModpackVersions(modpack.source, modpack.id);
+  const versions = useModpackVersions(modpack.source, kind, modpack.id);
   const instanceList = useInstanceList();
   const instances = instanceList.data ?? [];
   const install = useInstallModpack(modpack);
@@ -210,6 +213,7 @@ function ModpackContent({
           >
             <ModpackVersions
               source={modpack.source}
+              kind={kind}
               projectId={modpack.id}
               installing={instanceList.isPending || install.isPending}
               onInstall={installable ? requestInstall : undefined}
