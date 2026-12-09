@@ -76,6 +76,15 @@ pub(super) fn serves_category(kind: ProjectKind, category: ProjectCategory) -> b
     api::category_slug(kind, category).is_some()
 }
 
+/// The categories of `kind` a CurseForge search can narrow by, in sidebar order.
+pub fn curseforge_categories(kind: ProjectKind) -> Vec<ProjectCategory> {
+    kind.categories()
+        .iter()
+        .copied()
+        .filter(|category| serves_category(kind, *category))
+        .collect()
+}
+
 pub(super) async fn search_curseforge(
     client: &Client,
     query: &str,

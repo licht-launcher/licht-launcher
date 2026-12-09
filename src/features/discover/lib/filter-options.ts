@@ -47,6 +47,7 @@ import {
 import type { ModpackLoader } from "@/lib/generated/ModpackLoader";
 import type { ProjectCategory } from "@/lib/generated/ProjectCategory";
 import type { ProjectKind } from "@/lib/generated/ProjectKind";
+import { KIND_CATEGORIES } from "@/lib/generated/ProjectKindCategories";
 import type { ProjectSort } from "@/lib/generated/ProjectSort";
 
 type Option<T extends string> = { value: T; label: string };
@@ -175,74 +176,6 @@ const CATEGORY_INFO: Record<
   resolution128x: { label: "128x", icon: Grid3x3Icon },
   resolution256x: { label: "256x", icon: Grid3x3Icon },
   resolution512xOrHigher: { label: "512x or higher", icon: SwatchBookIcon },
-};
-
-const MOD_CATEGORIES: readonly ProjectCategory[] = [
-  "adventure",
-  "cursed",
-  "decoration",
-  "economy",
-  "equipment",
-  "food",
-  "gameMechanics",
-  "library",
-  "magic",
-  "management",
-  "minigame",
-  "mobs",
-  "optimization",
-  "social",
-  "storage",
-  "technology",
-  "transportation",
-  "utility",
-  "worldgen",
-];
-
-/** Each kind's categories in sidebar order; mirrors `ProjectKind::categories` in the core. */
-const KIND_CATEGORIES: Record<ProjectKind, readonly ProjectCategory[]> = {
-  modpack: [
-    "adventure",
-    "challenging",
-    "combat",
-    "kitchenSink",
-    "lightweight",
-    "magic",
-    "multiplayer",
-    "optimization",
-    "quests",
-    "technology",
-  ],
-  mod: MOD_CATEGORIES,
-  datapack: MOD_CATEGORIES,
-  resourcePack: [
-    "combat",
-    "cursed",
-    "decoration",
-    "modded",
-    "realistic",
-    "simplistic",
-    "themed",
-    "tweaks",
-    "utility",
-    "vanillaLike",
-    "resolution8xOrLower",
-    "resolution16x",
-    "resolution32x",
-    "resolution48x",
-    "resolution64x",
-    "resolution128x",
-    "resolution256x",
-    "resolution512xOrHigher",
-  ],
-  shader: [
-    "cartoon",
-    "cursed",
-    "fantasy",
-    "realistic",
-    "semiRealistic",
-    "vanillaLike",
-  ],
 };
 
 export type CategoryOption = Option<ProjectCategory> & { icon: LucideIcon };

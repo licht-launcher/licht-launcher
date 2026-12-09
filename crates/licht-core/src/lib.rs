@@ -103,8 +103,8 @@ pub use modpacks::{
     CURSEFORGE_API_KEY_ENV, CURSEFORGE_INDEX_FILE, MODPACK_INDEX_FILE, ModpackLoader,
     ModpackSource, ProjectCategory, ProjectDetails, ProjectKind, ProjectListItem,
     ProjectSearchFilters, ProjectSearchPage, ProjectSort, ProjectVersionItem, apply_mrpack_loader,
-    available_modpack_sources, create_instance_from_modpack, get_project, install_curseforge_files,
-    install_mrpack_files, list_modpack_versions, mrpack_download_tasks,
+    available_modpack_sources, create_instance_from_modpack, curseforge_categories, get_project,
+    install_curseforge_files, install_mrpack_files, list_modpack_versions, mrpack_download_tasks,
     refresh_linked_modpack_version, search_projects,
 };
 pub use natives::{NativeLibrary, create_natives_directory, extract_natives, native_libraries};
