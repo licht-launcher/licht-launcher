@@ -4,12 +4,12 @@ use reqwest::Client;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{CLASS_ID, FILES_URL, MOD_URL};
+use super::{FILES_URL, MOD_URL, class_id};
 use crate::modpacks::description::sanitize_html;
 use crate::modpacks::types::{
-    ModpackLoader, ModpackSource, ProjectCategory, ProjectDetails, ProjectImage, ProjectLinks,
-    ProjectListItem, ProjectSort, ProjectVersionItem, ProjectVersionType, SourcePage, https_only,
-    push_unique,
+    ModpackLoader, ModpackSource, ProjectCategory, ProjectDetails, ProjectImage, ProjectKind,
+    ProjectLinks, ProjectListItem, ProjectSort, ProjectVersionItem, ProjectVersionType, SourcePage,
+    https_only, push_unique,
 };
 use crate::{CoreError, Result};
 
@@ -206,7 +206,7 @@ pub(super) struct RemoteMod {
     pub(super) class_id: Option<u64>,
 }
 
-pub(super) fn parse_search(body: &str) -> Result<SourcePage> {
+pub(super) fn parse_search(body: &str, kind: ProjectKind) -> Result<SourcePage> {
     let parsed: SearchResponse = serde_json::from_str(body).map_err(CoreError::LoaderJson)?;
     // Hits past the search window cannot be paged to, so they do not count.
     let total = parsed
@@ -219,13 +219,15 @@ pub(super) fn parse_search(body: &str) -> Result<SourcePage> {
         .map(|hit| {
             let mut loaders = Vec::new();
             for index in &hit.latest_files_indexes {
-                if let Some(loader) = index.mod_loader.and_then(loader_from_type) {
+                if let Some(loader) = index.mod_loader.and_then(loader_from_type)
+                    && kind.has_loaders()
+                {
                     push_unique(&mut loaders, loader);
                 }
             }
             let mut categories = Vec::new();
             for category in &hit.categories {
-                if let Some(shared) = shared_category(&category.slug) {
+                if let Some(shared) = shared_category(kind, &category.slug) {
                     push_unique(&mut categories, shared);
                 }
             }
@@ -250,7 +252,7 @@ pub(super) fn parse_search(body: &str) -> Result<SourcePage> {
     Ok(SourcePage { items, total })
 }
 
-/// Category ids by slug, from `GET /v1/categories?classId=4471`.
+/// Category ids by slug, from `GET /v1/categories?classId=…`.
 pub(super) fn parse_categories(body: &str) -> Result<HashMap<String, u64>> {
     let parsed: CategoriesResponse = serde_json::from_str(body).map_err(CoreError::LoaderJson)?;
     Ok(parsed
@@ -260,19 +262,63 @@ pub(super) fn parse_categories(body: &str) -> Result<HashMap<String, u64>> {
         .collect())
 }
 
-/// CurseForge's modpack category for each shared category; `None` when it has no match.
-pub(super) fn category_slug(category: ProjectCategory) -> Option<&'static str> {
-    match category {
-        ProjectCategory::Adventure => Some("adventure-and-rpg"),
-        ProjectCategory::Challenging => Some("hardcore"),
-        ProjectCategory::Combat => Some("combat-pvp"),
-        ProjectCategory::KitchenSink => Some("extra-large"),
-        ProjectCategory::Lightweight => Some("small-light"),
-        ProjectCategory::Magic => Some("magic"),
-        ProjectCategory::Multiplayer => Some("multiplayer"),
-        ProjectCategory::Optimization => None,
-        ProjectCategory::Quests => Some("quests"),
-        ProjectCategory::Technology => Some("tech"),
+/// CurseForge's category of the kind's class for each shared category; `None`
+/// when it has no match there, or the category does not belong to the kind.
+pub(super) fn category_slug(kind: ProjectKind, category: ProjectCategory) -> Option<&'static str> {
+    use ProjectCategory as C;
+    match kind {
+        ProjectKind::Modpack => match category {
+            C::Adventure => Some("adventure-and-rpg"),
+            C::Challenging => Some("hardcore"),
+            C::Combat => Some("combat-pvp"),
+            C::KitchenSink => Some("extra-large"),
+            C::Lightweight => Some("small-light"),
+            C::Magic => Some("magic"),
+            C::Multiplayer => Some("multiplayer"),
+            C::Quests => Some("quests"),
+            C::Technology => Some("tech"),
+            _ => None,
+        },
+        ProjectKind::Mod => match category {
+            C::Adventure => Some("adventure-rpg"),
+            C::Equipment => Some("armor-weapons-tools"),
+            C::Food => Some("mc-food"),
+            C::Library => Some("library-api"),
+            C::Magic => Some("magic"),
+            C::Mobs => Some("world-mobs"),
+            C::Optimization => Some("performance"),
+            C::Storage => Some("storage"),
+            C::Technology => Some("technology"),
+            C::Transportation => Some("technology-player-transport"),
+            C::Utility => Some("utility-qol"),
+            C::Worldgen => Some("world-gen"),
+            _ => None,
+        },
+        ProjectKind::ResourcePack => match category {
+            C::Modded => Some("mod-support"),
+            C::Realistic => Some("photo-realistic"),
+            C::Resolution16x => Some("sixteen-x"),
+            C::Resolution32x => Some("thirty-two-x"),
+            C::Resolution64x => Some("sixty-four-x"),
+            C::Resolution128x => Some("one-twenty-eight-x"),
+            C::Resolution256x => Some("two-fifty-six-x"),
+            C::Resolution512xOrHigher => Some("five-twelve-x-and-beyond"),
+            _ => None,
+        },
+        ProjectKind::Shader => match category {
+            C::Fantasy => Some("fantasy"),
+            C::Realistic => Some("realistic"),
+            C::VanillaLike => Some("vanilla"),
+            _ => None,
+        },
+        ProjectKind::Datapack => match category {
+            C::Adventure => Some("adventure"),
+            C::Library => Some("library"),
+            C::Magic => Some("magic"),
+            C::Technology => Some("tech"),
+            C::Utility => Some("utility"),
+            _ => None,
+        },
     }
 }
 
@@ -293,10 +339,11 @@ fn loader_from_name(name: &str) -> Option<ModpackLoader> {
     }
 }
 
-fn shared_category(slug: &str) -> Option<ProjectCategory> {
-    ProjectCategory::ALL
-        .into_iter()
-        .find(|shared| category_slug(*shared) == Some(slug))
+fn shared_category(kind: ProjectKind, slug: &str) -> Option<ProjectCategory> {
+    kind.categories()
+        .iter()
+        .copied()
+        .find(|shared| category_slug(kind, *shared) == Some(slug))
 }
 
 /// `ModLoaderType` values from the CurseForge API reference.
@@ -333,23 +380,29 @@ pub(super) fn past_search_window() -> SourcePage {
 }
 
 /// Builds the store page from `GET /v1/mods/{id}` and `GET /v1/mods/{id}/description`.
-pub(super) fn parse_mod(mod_body: &str, description_body: &str) -> Result<ProjectDetails> {
+pub(super) fn parse_mod(
+    mod_body: &str,
+    description_body: &str,
+    kind: ProjectKind,
+) -> Result<ProjectDetails> {
     let parsed: ModResponse = serde_json::from_str(mod_body).map_err(CoreError::LoaderJson)?;
     let description: DescriptionResponse =
         serde_json::from_str(description_body).map_err(CoreError::LoaderJson)?;
     let project = parsed.data;
     if !project
         .class_id
-        .is_some_and(|id| id.to_string() == CLASS_ID)
+        .is_some_and(|id| id.to_string() == class_id(kind))
     {
         return Err(CoreError::ModpackMeta {
-            detail: "curseforge_mod_not_modpack".into(),
+            detail: "curseforge_mod_kind_mismatch".into(),
         });
     }
     let mut loaders = Vec::new();
     let mut game_versions = Vec::new();
     for index in &project.latest_files_indexes {
-        if let Some(loader) = index.mod_loader.and_then(loader_from_type) {
+        if let Some(loader) = index.mod_loader.and_then(loader_from_type)
+            && kind.has_loaders()
+        {
             push_unique(&mut loaders, loader);
         }
         if let Some(version) = &index.game_version {
@@ -358,7 +411,7 @@ pub(super) fn parse_mod(mod_body: &str, description_body: &str) -> Result<Projec
     }
     let mut categories = Vec::new();
     for category in &project.categories {
-        if let Some(shared) = shared_category(&category.slug) {
+        if let Some(shared) = shared_category(kind, &category.slug) {
             push_unique(&mut categories, shared);
         }
     }
@@ -707,7 +760,7 @@ mod tests {
             "authors":[{"name":"ATM"}]
           }]
         }"#;
-        let page = parse_search(body).expect("ok");
+        let page = parse_search(body, ProjectKind::Modpack).expect("ok");
         assert_eq!(page.items[0].id, "1");
         assert_eq!(page.items[0].source, ModpackSource::Curseforge);
         assert_eq!(page.total, 0);
@@ -724,6 +777,7 @@ mod tests {
     fn reads_the_search_total_count() {
         let page = parse_search(
             r#"{"data":[],"pagination":{"index":0,"pageSize":10,"resultCount":0,"totalCount":5321}}"#,
+            ProjectKind::Modpack,
         )
         .expect("ok");
         assert_eq!(page.total, 5321);
@@ -733,6 +787,7 @@ mod tests {
     fn reads_the_last_update_of_each_hit() {
         let page = parse_search(
             r#"{"data":[{"id":1,"name":"A","summary":"","downloadCount":1,"dateModified":"2026-11-08T00:51:06.56Z"}]}"#,
+            ProjectKind::Modpack,
         )
         .expect("ok");
         assert_eq!(
@@ -747,6 +802,7 @@ mod tests {
             r#"{"data":[{"id":1,"name":"A","summary":"","downloadCount":1,
               "categories":[{"slug":"extra-large"},{"slug":"exploration"},{"slug":"tech"}],
               "latestFilesIndexes":[{"gameVersion":"1.21.1","modLoader":6},{"gameVersion":"1.20.1"},{"gameVersion":"1.20.1","modLoader":6},{"gameVersion":"1.12.2","modLoader":1},{"gameVersion":"1.7.10","modLoader":2}]}]}"#,
+            ProjectKind::Modpack,
         )
         .expect("ok");
         assert_eq!(
@@ -770,13 +826,59 @@ mod tests {
     }
 
     #[test]
-    fn every_shared_category_but_optimization_has_a_curseforge_match() {
-        assert_eq!(category_slug(ProjectCategory::Technology), Some("tech"));
+    fn every_shared_modpack_category_but_optimization_has_a_curseforge_match() {
+        let modpack = |category| category_slug(ProjectKind::Modpack, category);
+        assert_eq!(modpack(ProjectCategory::Technology), Some("tech"));
+        assert_eq!(modpack(ProjectCategory::KitchenSink), Some("extra-large"));
+        assert_eq!(modpack(ProjectCategory::Optimization), None);
+    }
+
+    #[test]
+    fn the_same_category_maps_to_each_class_own_slug() {
         assert_eq!(
-            category_slug(ProjectCategory::KitchenSink),
-            Some("extra-large")
+            category_slug(ProjectKind::Mod, ProjectCategory::Technology),
+            Some("technology")
         );
-        assert_eq!(category_slug(ProjectCategory::Optimization), None);
+        assert_eq!(
+            category_slug(ProjectKind::Datapack, ProjectCategory::Technology),
+            Some("tech")
+        );
+        assert_eq!(
+            category_slug(ProjectKind::ResourcePack, ProjectCategory::Resolution16x),
+            Some("sixteen-x")
+        );
+        assert_eq!(
+            category_slug(ProjectKind::Shader, ProjectCategory::Technology),
+            None
+        );
+    }
+
+    #[test]
+    fn only_categories_of_the_kind_are_read_from_a_hit() {
+        let body = r#"{"data":[{"id":1,"name":"A","summary":"","downloadCount":1,
+          "categories":[{"slug":"tech"},{"slug":"sixteen-x"},{"slug":"photo-realistic"}],
+          "latestFilesIndexes":[{"gameVersion":"1.21.1","modLoader":1}]}]}"#;
+        let packs = parse_search(body, ProjectKind::ResourcePack).expect("ok");
+        assert_eq!(
+            packs.items[0].categories,
+            vec![ProjectCategory::Resolution16x, ProjectCategory::Realistic]
+        );
+        assert!(packs.items[0].loaders.is_empty());
+    }
+
+    #[test]
+    fn every_mapped_slug_is_unique_within_its_class() {
+        for kind in ProjectKind::ALL {
+            let mut slugs: Vec<&str> = kind
+                .categories()
+                .iter()
+                .filter_map(|category| category_slug(kind, *category))
+                .collect();
+            let count = slugs.len();
+            slugs.sort_unstable();
+            slugs.dedup();
+            assert_eq!(slugs.len(), count, "{kind:?}");
+        }
     }
 
     #[test]
@@ -799,7 +901,11 @@ mod tests {
 
     #[test]
     fn caps_the_total_at_the_search_window() {
-        let page = parse_search(r#"{"data":[],"pagination":{"totalCount":250000}}"#).expect("ok");
+        let page = parse_search(
+            r#"{"data":[],"pagination":{"totalCount":250000}}"#,
+            ProjectKind::Modpack,
+        )
+        .expect("ok");
         assert_eq!(page.total, 10_000);
     }
 
@@ -832,7 +938,7 @@ mod tests {
           }
         }"#;
         let description = r#"{"data":"<p>Hello</p><img src=\"x\" onerror=\"alert(1)\">"}"#;
-        let details = parse_mod(project, description).expect("ok");
+        let details = parse_mod(project, description, ProjectKind::Modpack).expect("ok");
         assert_eq!(details.id, "381671");
         assert_eq!(details.author, "ATMTeam");
         assert_eq!(details.categories, vec![ProjectCategory::KitchenSink]);
@@ -901,10 +1007,13 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_mod_that_is_not_a_modpack() {
+    fn rejects_a_project_of_another_class() {
         let project =
             r#"{"data":{"id":1,"name":"JEI","summary":"","downloadCount":1,"classId":6}}"#;
-        assert!(parse_mod(project, r#"{"data":""}"#).is_err());
+        let description = r#"{"data":"<p>Items</p>"}"#;
+        assert!(parse_mod(project, description, ProjectKind::Modpack).is_err());
+        assert!(parse_mod(project, description, ProjectKind::Shader).is_err());
+        assert!(parse_mod(project, description, ProjectKind::Mod).is_ok());
     }
 
     #[test]

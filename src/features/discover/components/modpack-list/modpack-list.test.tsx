@@ -24,6 +24,7 @@ async function renderList(props: Partial<Props> = {}) {
     routeTree: createRootRoute({
       component: () => (
         <ModpackList
+          kind="modpack"
           positionKey="search"
           items={items}
           hasMore={false}
@@ -50,6 +51,7 @@ async function renderManyAt(positionKey: string) {
     routeTree: createRootRoute({
       component: () => (
         <ModpackList
+          kind="modpack"
           positionKey={positionKey}
           items={manyItems}
           hasMore={false}

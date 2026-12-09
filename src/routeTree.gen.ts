@@ -13,7 +13,8 @@ import { Route as AppRouteImport } from "./routes/_app";
 import { Route as AppIndexRouteImport } from "./routes/_app/index";
 import { Route as AppDownloadsRouteImport } from "./routes/_app/downloads";
 import { Route as AppDiscoverIndexRouteImport } from "./routes/_app/discover.index";
-import { Route as AppDiscoverSourceProjectIdRouteImport } from "./routes/_app/discover.$source.$projectId";
+import { Route as AppDiscoverKindIndexRouteImport } from "./routes/_app/discover.$kind.index";
+import { Route as AppDiscoverKindSourceProjectIdRouteImport } from "./routes/_app/discover.$kind.$source.$projectId";
 
 const AppRoute = AppRouteImport.update({
   id: "/_app",
@@ -34,10 +35,15 @@ const AppDiscoverIndexRoute = AppDiscoverIndexRouteImport.update({
   path: "/discover/",
   getParentRoute: () => AppRoute,
 } as any);
-const AppDiscoverSourceProjectIdRoute =
-  AppDiscoverSourceProjectIdRouteImport.update({
-    id: "/discover/$source/$projectId",
-    path: "/discover/$source/$projectId",
+const AppDiscoverKindIndexRoute = AppDiscoverKindIndexRouteImport.update({
+  id: "/discover/$kind/",
+  path: "/discover/$kind/",
+  getParentRoute: () => AppRoute,
+} as any);
+const AppDiscoverKindSourceProjectIdRoute =
+  AppDiscoverKindSourceProjectIdRouteImport.update({
+    id: "/discover/$kind/$source/$projectId",
+    path: "/discover/$kind/$source/$projectId",
     getParentRoute: () => AppRoute,
   } as any);
 
@@ -45,13 +51,15 @@ export interface FileRoutesByFullPath {
   "/": typeof AppIndexRoute;
   "/downloads": typeof AppDownloadsRoute;
   "/discover/": typeof AppDiscoverIndexRoute;
-  "/discover/$source/$projectId": typeof AppDiscoverSourceProjectIdRoute;
+  "/discover/$kind/": typeof AppDiscoverKindIndexRoute;
+  "/discover/$kind/$source/$projectId": typeof AppDiscoverKindSourceProjectIdRoute;
 }
 export interface FileRoutesByTo {
   "/downloads": typeof AppDownloadsRoute;
   "/": typeof AppIndexRoute;
   "/discover": typeof AppDiscoverIndexRoute;
-  "/discover/$source/$projectId": typeof AppDiscoverSourceProjectIdRoute;
+  "/discover/$kind": typeof AppDiscoverKindIndexRoute;
+  "/discover/$kind/$source/$projectId": typeof AppDiscoverKindSourceProjectIdRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
@@ -59,20 +67,32 @@ export interface FileRoutesById {
   "/_app/downloads": typeof AppDownloadsRoute;
   "/_app/": typeof AppIndexRoute;
   "/_app/discover/": typeof AppDiscoverIndexRoute;
-  "/_app/discover/$source/$projectId": typeof AppDiscoverSourceProjectIdRoute;
+  "/_app/discover/$kind/": typeof AppDiscoverKindIndexRoute;
+  "/_app/discover/$kind/$source/$projectId": typeof AppDiscoverKindSourceProjectIdRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
-  fullPaths: "/" | "/downloads" | "/discover/" | "/discover/$source/$projectId";
+  fullPaths:
+    | "/"
+    | "/downloads"
+    | "/discover/"
+    | "/discover/$kind/"
+    | "/discover/$kind/$source/$projectId";
   fileRoutesByTo: FileRoutesByTo;
-  to: "/downloads" | "/" | "/discover" | "/discover/$source/$projectId";
+  to:
+    | "/downloads"
+    | "/"
+    | "/discover"
+    | "/discover/$kind"
+    | "/discover/$kind/$source/$projectId";
   id:
     | "__root__"
     | "/_app"
     | "/_app/downloads"
     | "/_app/"
     | "/_app/discover/"
-    | "/_app/discover/$source/$projectId";
+    | "/_app/discover/$kind/"
+    | "/_app/discover/$kind/$source/$projectId";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
@@ -109,11 +129,18 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AppDiscoverIndexRouteImport;
       parentRoute: typeof AppRoute;
     };
-    "/_app/discover/$source/$projectId": {
-      id: "/_app/discover/$source/$projectId";
-      path: "/discover/$source/$projectId";
-      fullPath: "/discover/$source/$projectId";
-      preLoaderRoute: typeof AppDiscoverSourceProjectIdRouteImport;
+    "/_app/discover/$kind/": {
+      id: "/_app/discover/$kind/";
+      path: "/discover/$kind";
+      fullPath: "/discover/$kind/";
+      preLoaderRoute: typeof AppDiscoverKindIndexRouteImport;
+      parentRoute: typeof AppRoute;
+    };
+    "/_app/discover/$kind/$source/$projectId": {
+      id: "/_app/discover/$kind/$source/$projectId";
+      path: "/discover/$kind/$source/$projectId";
+      fullPath: "/discover/$kind/$source/$projectId";
+      preLoaderRoute: typeof AppDiscoverKindSourceProjectIdRouteImport;
       parentRoute: typeof AppRoute;
     };
   }
@@ -123,14 +150,16 @@ interface AppRouteChildren {
   AppDownloadsRoute: typeof AppDownloadsRoute;
   AppIndexRoute: typeof AppIndexRoute;
   AppDiscoverIndexRoute: typeof AppDiscoverIndexRoute;
-  AppDiscoverSourceProjectIdRoute: typeof AppDiscoverSourceProjectIdRoute;
+  AppDiscoverKindIndexRoute: typeof AppDiscoverKindIndexRoute;
+  AppDiscoverKindSourceProjectIdRoute: typeof AppDiscoverKindSourceProjectIdRoute;
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppDownloadsRoute: AppDownloadsRoute,
   AppIndexRoute: AppIndexRoute,
   AppDiscoverIndexRoute: AppDiscoverIndexRoute,
-  AppDiscoverSourceProjectIdRoute: AppDiscoverSourceProjectIdRoute,
+  AppDiscoverKindIndexRoute: AppDiscoverKindIndexRoute,
+  AppDiscoverKindSourceProjectIdRoute: AppDiscoverKindSourceProjectIdRoute,
 };
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren);

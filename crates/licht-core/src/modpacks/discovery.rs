@@ -1,10 +1,10 @@
-//! Store-style discovery: the merged modpack search and one pack's details.
+//! Store-style discovery: the merged project search and one project's details.
 
 use reqwest::Client;
 
 use super::types::{
-    ModpackSource, ProjectDetails, ProjectListItem, ProjectSearchFilters, ProjectSearchPage,
-    ProjectSort, SourcePage,
+    ModpackSource, ProjectDetails, ProjectKind, ProjectListItem, ProjectSearchFilters,
+    ProjectSearchPage, ProjectSort, SourcePage,
 };
 use super::{curseforge, modrinth};
 use crate::{CoreError, Result};
@@ -12,8 +12,8 @@ use crate::{CoreError, Result};
 /// Results each source contributes to one page of the merged search.
 const PAGE_SIZE_PER_SOURCE: u32 = 10;
 
-/// Searches Modrinth and CurseForge (when `LICHT_CURSEFORGE_API_KEY` is set),
-/// narrowed by `filters`.
+/// Searches Modrinth and CurseForge (when `LICHT_CURSEFORGE_API_KEY` is set)
+/// for projects of `filters.kind`, narrowed by `filters`.
 ///
 /// Both sources are asked for the same 1-based `page`, and that page is ordered
 /// by `filters.sort`. The order is exact within a page, not across pages.
@@ -28,6 +28,7 @@ pub async fn search_projects(
             detail: "search_page_zero".into(),
         });
     }
+    check_filters_fit_kind(filters)?;
     let offset = u64::from(page - 1) * u64::from(PAGE_SIZE_PER_SOURCE);
     let modrinth_search = async {
         if !searches_modrinth(filters) {
@@ -47,6 +48,27 @@ pub async fn search_projects(
     };
     let (modrinth_page, curseforge_page) = tokio::join!(modrinth_search, curseforge_search);
     assemble_page(page, modrinth_page, curseforge_page?, filters.sort)
+}
+
+/// Rejects a loader or category the kind does not have, instead of searching
+/// for something no project of that kind can match.
+fn check_filters_fit_kind(filters: &ProjectSearchFilters) -> Result<()> {
+    if !filters.loaders.is_empty() && !filters.kind.has_loaders() {
+        return Err(CoreError::ModpackMeta {
+            detail: "search_loaders_not_for_kind".into(),
+        });
+    }
+    let categories = filters.kind.categories();
+    if !filters
+        .categories
+        .iter()
+        .all(|category| categories.contains(category))
+    {
+        return Err(CoreError::ModpackMeta {
+            detail: "search_category_not_for_kind".into(),
+        });
+    }
+    Ok(())
 }
 
 /// What one source contributed to a search.
@@ -133,7 +155,7 @@ fn searches_curseforge(filters: &ProjectSearchFilters) -> bool {
         && filters
             .categories
             .iter()
-            .all(|category| curseforge::serves_category(*category))
+            .all(|category| curseforge::serves_category(filters.kind, *category))
 }
 
 fn merge_search_pages(page: u32, sources: Vec<SourcePage>, sort: ProjectSort) -> ProjectSearchPage {
@@ -179,15 +201,17 @@ pub(in crate::modpacks) fn interleave(lists: Vec<Vec<ProjectListItem>>) -> Vec<P
     }
 }
 
-/// Store page data for one modpack, with its description already sanitized.
+/// Store page data for one project, with its description already sanitized.
+/// Fails when the project is not of `kind`.
 pub async fn get_project(
     client: &Client,
     source: ModpackSource,
+    kind: ProjectKind,
     project_id: &str,
 ) -> Result<ProjectDetails> {
     match source {
-        ModpackSource::Modrinth => modrinth::get_modrinth_project(client, project_id).await,
-        ModpackSource::Curseforge => curseforge::get_curseforge_mod(client, project_id).await,
+        ModpackSource::Modrinth => modrinth::get_modrinth_project(client, kind, project_id).await,
+        ModpackSource::Curseforge => curseforge::get_curseforge_mod(client, kind, project_id).await,
     }
 }
 
@@ -339,6 +363,45 @@ mod tests {
             ..ProjectSearchFilters::default()
         };
         assert!(searches_curseforge(&magic_and_tech));
+
+        let mod_optimization = ProjectSearchFilters {
+            kind: ProjectKind::Mod,
+            categories: vec![ProjectCategory::Optimization],
+            ..ProjectSearchFilters::default()
+        };
+        assert!(searches_curseforge(&mod_optimization));
+    }
+
+    #[test]
+    fn filters_must_fit_the_kind() {
+        let fits = |filters: ProjectSearchFilters| check_filters_fit_kind(&filters).is_ok();
+        assert!(fits(ProjectSearchFilters {
+            kind: ProjectKind::Mod,
+            loaders: vec![crate::modpacks::types::ModpackLoader::Fabric],
+            categories: vec![ProjectCategory::Worldgen],
+            ..ProjectSearchFilters::default()
+        }));
+        assert!(!fits(ProjectSearchFilters {
+            kind: ProjectKind::Shader,
+            loaders: vec![crate::modpacks::types::ModpackLoader::Fabric],
+            ..ProjectSearchFilters::default()
+        }));
+        assert!(!fits(ProjectSearchFilters {
+            kind: ProjectKind::Modpack,
+            categories: vec![ProjectCategory::Worldgen],
+            ..ProjectSearchFilters::default()
+        }));
+    }
+
+    #[tokio::test]
+    async fn a_category_of_another_kind_is_rejected_before_any_request() {
+        let client = Client::new();
+        let filters = ProjectSearchFilters {
+            kind: ProjectKind::ResourcePack,
+            categories: vec![ProjectCategory::Quests],
+            ..ProjectSearchFilters::default()
+        };
+        assert!(search_projects(&client, "", 1, &filters).await.is_err());
     }
 
     fn page_of(name: &str) -> SourcePage {

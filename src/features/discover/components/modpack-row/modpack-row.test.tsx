@@ -16,7 +16,9 @@ const NOW = Date.parse("2026-11-04T12:00:00Z");
 function renderRow(modpack: ProjectListItem) {
   const router = createRouter({
     routeTree: createRootRoute({
-      component: () => <ModpackRow modpack={modpack} now={NOW} />,
+      component: () => (
+        <ModpackRow kind="modpack" modpack={modpack} now={NOW} />
+      ),
     }),
     history: createMemoryHistory({ initialEntries: ["/discover"] }),
   });
@@ -30,7 +32,10 @@ describe("ModpackRow", () => {
     const link = await screen.findByRole("link", {
       name: /Fabulously Optimized/,
     });
-    expect(link).toHaveAttribute("href", "/discover/modrinth/1KVo5zza");
+    expect(link).toHaveAttribute(
+      "href",
+      "/discover/modpacks/modrinth/1KVo5zza",
+    );
     expect(within(link).getByText("by robotkoer")).toBeInTheDocument();
     expect(within(link).getByText("19.2M Downloads")).toBeInTheDocument();
     expect(within(link).queryByText("Modrinth")).not.toBeInTheDocument();

@@ -1,26 +1,33 @@
 # Modrinth
 
-Licht searches Modrinth modpacks for the Discover page, loads each pack's details,
-lists its versions, and imports `.mrpack` archives. No API key or Modrinth account is required for
+Licht searches Modrinth modpacks, mods, resource packs, shaders and data packs
+for the Discover page, loads each project's details, lists pack versions, and
+imports `.mrpack` archives. No API key or Modrinth account is required for
 these public API requests. [CurseForge](CURSEFORGE.md) is a separate integration.
 
 ## API and downloads
 
 - The client uses `https://api.modrinth.com/v2` and identifies Licht through a
   `User-Agent` containing the project name and repository URL.
-- Search filters to `project_type:modpack` and pages with `offset`/`limit` (10
+- Search filters to the kind's `project_type` (`modpack`, `mod`, `resourcepack`,
+  `shader` or `datapack`) and pages with `offset`/`limit` (10
   results per page, merged with CurseForge's page of the same number; `total_hits`
   sets the page count). Optional filters become ANDed facets: `versions:<game
-  version>`, one `categories:<loader>` group (loaders are categories on Modrinth;
-  several loaders are alternatives in that one group) and
-  one `categories:<category>` facet per chosen category (so a pack must have
-  all of them) from Licht's shared category list, which mirrors
-  Modrinth's modpack categories. The sort maps to `index=downloads|updated|relevance`.
+  version>`, one `categories:<loader>` group (modpacks and mods only; loaders
+  are categories on Modrinth; several loaders are alternatives in that one
+  group) and one `categories:<category>` facet per chosen category (so a
+  project must have all of them) from Licht's shared category list, which
+  mirrors Modrinth's categories of each kind (resource pack resolutions such as
+  `16x` and `512x+` included). Tags outside the kind's list, such as shader
+  features or performance impact, are not read as categories. The sort maps to `index=downloads|updated|relevance`.
   Version lists come from `GET /v2/project/{id}/version` (the id percent-encoded
   as one path segment) and expose game versions, loaders, the release channel
-  (`version_type`), the publish date and downloads, newest first.
-- Pack details come from `GET /v2/project/{id}`; the id is percent-encoded as a
-  single path segment and the project must be a `modpack`. The author name comes
+  (`version_type`), the publish date and downloads, newest first. A project
+  with both mod and data pack builds lists only the versions whose loaders
+  include `datapack` as a data pack, and only the others as a mod.
+- Project details come from `GET /v2/project/{id}`; the id is percent-encoded as a
+  single path segment and the project must be of the kind asked for. A data
+  pack is a `mod` project whose loaders include `datapack`. The author name comes
   from a search filtered by `project_id`, because organization-owned projects
   have no owner in their member list. Details also carry followers, the license,
   publish and update dates, supported game versions (newest first), loaders,

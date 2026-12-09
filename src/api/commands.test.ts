@@ -315,6 +315,7 @@ describe("launcher commands", () => {
       path: "C:\\packs\\cobble.mrpack",
     });
     const filters: ProjectSearchFilters = {
+      kind: "modpack",
       gameVersion: "1.20.1",
       loaders: ["fabric"],
       categories: ["magic"],
@@ -330,14 +331,16 @@ describe("launcher commands", () => {
     vi.mocked(invoke).mockResolvedValueOnce(["modrinth"]);
     await expect(listModpackSources()).resolves.toEqual(["modrinth"]);
     expect(invoke).toHaveBeenCalledWith("modpack_sources");
-    await getProject("curseforge", "381671");
+    await getProject("curseforge", "modpack", "381671");
     expect(invoke).toHaveBeenCalledWith("get_project", {
       source: "curseforge",
+      kind: "modpack",
       projectId: "381671",
     });
-    await listModpackVersions("modrinth", "ABC");
+    await listModpackVersions("modrinth", "datapack", "ABC");
     expect(invoke).toHaveBeenCalledWith("list_modpack_versions", {
       source: "modrinth",
+      kind: "datapack",
       projectId: "ABC",
     });
     await createInstanceFromModpack({

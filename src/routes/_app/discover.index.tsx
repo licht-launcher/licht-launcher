@@ -1,45 +1,28 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { PageTransition } from "@/components/ui/page-transition";
-import { DiscoverPage } from "@/features/discover/discover-page";
 import {
-  filterParams,
+  kindSlug,
   parseDiscoverSearch,
-  searchFilters,
 } from "@/features/discover/lib/discover-search";
-import { rememberDiscoverSearch } from "@/features/discover/lib/last-search";
+import {
+  lastDiscoverKind,
+  lastDiscoverSearch,
+} from "@/features/discover/lib/last-search";
 
+/**
+ * Discover opens on the tab used last this session, with its search. A link
+ * that carries a search of its own predates the tabs, so it searches modpacks.
+ */
 export const Route = createFileRoute("/_app/discover/")({
   validateSearch: parseDiscoverSearch,
-  component: DiscoverRoute,
+  beforeLoad: ({ search }) => {
+    const linked = Object.values(search).some((value) => value !== undefined);
+    const kind = linked ? "modpack" : lastDiscoverKind();
+    throw redirect({
+      to: "/discover/$kind",
+      params: { kind: kindSlug(kind) },
+      search: linked ? search : lastDiscoverSearch(kind),
+      replace: true,
+    });
+  },
 });
-
-function DiscoverRoute() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  useEffect(() => {
-    rememberDiscoverSearch(search);
-  }, [search]);
-  return (
-    <PageTransition>
-      <DiscoverPage
-        query={search.q ?? ""}
-        filters={searchFilters(search)}
-        onSearch={(query) =>
-          void navigate({
-            search: (current) => ({ ...current, q: query || undefined }),
-          })
-        }
-        onFiltersChange={(filters) =>
-          void navigate({
-            search: (current) => ({
-              q: current.q,
-              ...filterParams(filters),
-            }),
-          })
-        }
-      />
-    </PageTransition>
-  );
-}

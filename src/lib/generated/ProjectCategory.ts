@@ -2,5 +2,6 @@
 
 /**
  * Licht's shared category list; each source maps it to its own categories.
+ * Which ones apply depends on the kind: see [`ProjectKind::categories`].
  */
-export type ProjectCategory = "adventure" | "challenging" | "combat" | "kitchenSink" | "lightweight" | "magic" | "multiplayer" | "optimization" | "quests" | "technology";
+export type ProjectCategory = "adventure" | "cartoon" | "challenging" | "combat" | "cursed" | "decoration" | "economy" | "equipment" | "fantasy" | "food" | "gameMechanics" | "kitchenSink" | "library" | "lightweight" | "magic" | "management" | "minigame" | "mobs" | "modded" | "multiplayer" | "optimization" | "quests" | "realistic" | "semiRealistic" | "simplistic" | "social" | "storage" | "technology" | "themed" | "transportation" | "tweaks" | "utility" | "vanillaLike" | "worldgen" | "resolution8xOrLower" | "resolution16x" | "resolution32x" | "resolution48x" | "resolution64x" | "resolution128x" | "resolution256x" | "resolution512xOrHigher";

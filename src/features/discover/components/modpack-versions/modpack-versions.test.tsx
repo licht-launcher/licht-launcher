@@ -22,6 +22,7 @@ function renderVersions(onInstall = vi.fn(), installing = false) {
     <QueryClientProvider client={client}>
       <ModpackVersions
         source="modrinth"
+        kind="modpack"
         projectId="1KVo5zza"
         installing={installing}
         onInstall={onInstall}

@@ -2,22 +2,25 @@
 import type { ModpackLoader } from "./ModpackLoader";
 import type { ModpackSource } from "./ModpackSource";
 import type { ProjectCategory } from "./ProjectCategory";
+import type { ProjectKind } from "./ProjectKind";
 import type { ProjectSort } from "./ProjectSort";
 
 /**
- * Optional narrowing of the merged modpack search. `None` means "any".
+ * What the merged search lists and how it is narrowed. `None` means "any".
  */
-export type ProjectSearchFilters = { 
+export type ProjectSearchFilters = { kind: ProjectKind, 
 /**
  * A Minecraft version id such as `1.20.1`.
  */
 gameVersion: string | null, 
 /**
- * A pack matches when it supports any of these; empty means any loader.
+ * A project matches when it supports any of these; empty means any loader.
+ * Only kinds with loaders accept any.
  */
 loaders: Array<ModpackLoader>, 
 /**
- * A pack must have every one of these; empty means any category.
+ * A project must have every one of these; empty means any category.
+ * Each must belong to the kind.
  */
 categories: Array<ProjectCategory>, 
 /**

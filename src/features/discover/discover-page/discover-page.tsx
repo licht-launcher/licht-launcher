@@ -9,6 +9,7 @@ import { useCallback } from "react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ActiveFilters } from "@/features/discover/components/active-filters";
 import { DiscoverFilters } from "@/features/discover/components/discover-filters";
 import { DiscoverSort } from "@/features/discover/components/discover-sort";
@@ -18,8 +19,13 @@ import {
   useModpackSources,
 } from "@/features/discover/hooks/use-modpacks";
 import { useSearchDraft } from "@/features/discover/hooks/use-search-draft";
+import {
+  KIND_BY_VALUE,
+  KIND_OPTIONS,
+} from "@/features/discover/lib/filter-options";
 import { friendlyError, messageOf } from "@/lib/errors";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
+import type { ProjectKind } from "@/lib/generated/ProjectKind";
 import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
 import { SOURCE_LABELS } from "@/lib/modpack-sources";
 
@@ -32,18 +38,27 @@ function unavailableNotice(sources: readonly ModpackSource[]): string {
   return `${names} results couldn't load right now. Showing the rest.`;
 }
 
-/** Store listing of Modrinth and CurseForge modpacks that loads as you scroll. */
+/**
+ * Store listing of Modrinth and CurseForge projects that loads as you scroll,
+ * with one tab per kind of project.
+ */
 export function DiscoverPage({
+  kind,
   query,
   filters,
+  onKindChange,
   onSearch,
   onFiltersChange,
 }: {
+  kind: ProjectKind;
   query: string;
   filters: ProjectSearchFilters;
+  onKindChange: (kind: ProjectKind) => void;
   onSearch: (query: string) => void;
   onFiltersChange: (filters: ProjectSearchFilters) => void;
 }) {
+  const kindOption = KIND_BY_VALUE.get(kind);
+  const noun = kindOption?.noun ?? "projects";
   const offered = useModpackSources();
   // The sources call is local; if it ever fails, Modrinth alone still works.
   const sources = offered.data ?? (offered.isError ? MODRINTH_ONLY : null);
@@ -79,8 +94,8 @@ export function DiscoverPage({
             <Input
               type="search"
               size="sm"
-              aria-label="Search modpacks"
-              placeholder="Search modpacks"
+              aria-label={`Search ${noun}`}
+              placeholder={`Search ${noun}`}
               startIcon={<SearchIcon />}
               value={draft}
               onChange={(event) => change(event.target.value)}
@@ -88,59 +103,85 @@ export function DiscoverPage({
           </div>
         </div>
       </header>
-      <div className={discoverPageStyles.body}>
-        <DiscoverFilters
-          filters={effectiveFilters}
-          sources={sources ?? MODRINTH_ONLY}
-          onChange={onFiltersChange}
-        />
-        <section
-          aria-label="Modpacks"
-          aria-busy={search.isFetching}
-          className={discoverPageStyles.results}
+      <Tabs
+        value={kind}
+        onValueChange={(value) => {
+          const next = KIND_OPTIONS.find((option) => option.value === value);
+          if (next) onKindChange(next.value);
+        }}
+        className={discoverPageStyles.tabs}
+      >
+        <TabsList
+          variant="sliding"
+          aria-label="Project kind"
+          className={discoverPageStyles.tabsList}
         >
-          <ActiveFilters
+          {KIND_OPTIONS.map((option) => (
+            <TabsTrigger
+              key={option.value}
+              value={option.value}
+              className={discoverPageStyles.tabsTrigger}
+            >
+              <option.icon aria-hidden />
+              {option.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value={kind} className={discoverPageStyles.body}>
+          <DiscoverFilters
             filters={effectiveFilters}
+            sources={sources ?? MODRINTH_ONLY}
             onChange={onFiltersChange}
           />
-          {search.isPending ? (
-            <div className={discoverPageStyles.loading}>
-              <Spinner />
-            </div>
-          ) : search.isError && !search.isFetchNextPageError ? (
-            <EmptyState
-              icon={<TriangleAlertIcon />}
-              title="Could not load modpacks"
-              description={friendlyError(messageOf(search.error))}
+          <section
+            aria-label={kindOption?.label ?? "Results"}
+            aria-busy={search.isFetching}
+            className={discoverPageStyles.results}
+          >
+            <ActiveFilters
+              filters={effectiveFilters}
+              onChange={onFiltersChange}
             />
-          ) : search.data.items.length === 0 ? (
-            <EmptyState
-              icon={<SearchXIcon />}
-              title="No modpacks found"
-              description="Try a different search or fewer filters."
-            />
-          ) : (
-            <>
-              {unavailable.length > 0 && (
-                <p role="status" className={discoverPageStyles.notice}>
-                  <CircleAlertIcon aria-hidden />
-                  {unavailableNotice(unavailable)}
-                </p>
-              )}
-              <ModpackList
-                // A new search starts at the top of a fresh list.
-                key={listKey}
-                positionKey={listKey}
-                items={search.data.items}
-                hasMore={search.hasNextPage}
-                loadingMore={search.isFetchingNextPage}
-                loadMoreFailed={search.isFetchNextPageError}
-                onLoadMore={loadMore}
+            {search.isPending ? (
+              <div className={discoverPageStyles.loading}>
+                <Spinner />
+              </div>
+            ) : search.isError && !search.isFetchNextPageError ? (
+              <EmptyState
+                icon={<TriangleAlertIcon />}
+                title={`Could not load ${noun}`}
+                description={friendlyError(messageOf(search.error))}
               />
-            </>
-          )}
-        </section>
-      </div>
+            ) : search.data.items.length === 0 ? (
+              <EmptyState
+                icon={<SearchXIcon />}
+                title={`No ${noun} found`}
+                description="Try a different search or fewer filters."
+              />
+            ) : (
+              <>
+                {unavailable.length > 0 && (
+                  <p role="status" className={discoverPageStyles.notice}>
+                    <CircleAlertIcon aria-hidden />
+                    {unavailableNotice(unavailable)}
+                  </p>
+                )}
+                <ModpackList
+                  kind={kind}
+                  // A new search starts at the top of a fresh list.
+                  key={listKey}
+                  positionKey={listKey}
+                  items={search.data.items}
+                  hasMore={search.hasNextPage}
+                  loadingMore={search.isFetchingNextPage}
+                  loadMoreFailed={search.isFetchNextPageError}
+                  onLoadMore={loadMore}
+                />
+              </>
+            )}
+          </section>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
