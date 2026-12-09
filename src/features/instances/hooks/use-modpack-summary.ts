@@ -36,7 +36,12 @@ export function useStoreModpackSummary(
   const now = useNow();
   const fetch = linked === null;
   const modpack = useProject(origin.source, "modpack", origin.projectId, fetch);
-  const versions = useModpackVersions(origin.source, origin.projectId, fetch);
+  const versions = useModpackVersions(
+    origin.source,
+    "modpack",
+    origin.projectId,
+    fetch,
+  );
   const sourceLabel = SOURCE_LABELS[origin.source];
   if (linked !== null) {
     return {

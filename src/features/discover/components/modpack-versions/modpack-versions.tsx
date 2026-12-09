@@ -14,6 +14,7 @@ import {
 } from "@/features/discover/lib/format";
 import { friendlyError, messageOf } from "@/lib/errors";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
+import type { ProjectKind } from "@/lib/generated/ProjectKind";
 import type { ProjectVersionItem } from "@/lib/generated/ProjectVersionItem";
 import type { ProjectVersionType } from "@/lib/generated/ProjectVersionType";
 import { formatTimeAgo } from "@/lib/time-ago";
@@ -31,22 +32,24 @@ const TYPE_LABELS: Record<ProjectVersionType, string> = {
 };
 
 /**
- * Every version of a project, newest first. With `onInstall`, each has its
- * own Install button.
+ * Every version of a project that ships as `kind`, newest first. With
+ * `onInstall`, each has its own Install button.
  */
 export function ModpackVersions({
   source,
+  kind,
   projectId,
   installing = false,
   onInstall,
 }: {
   source: ModpackSource;
+  kind: ProjectKind;
   projectId: string;
   /** The library list or an install is still in progress. */
   installing?: boolean;
   onInstall?: (versionId: string) => void;
 }) {
-  const versions = useModpackVersions(source, projectId);
+  const versions = useModpackVersions(source, kind, projectId);
 
   if (versions.isPending) {
     return (

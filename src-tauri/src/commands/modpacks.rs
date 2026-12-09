@@ -46,12 +46,13 @@ pub async fn get_project(
 #[tauri::command]
 pub async fn list_modpack_versions(
     source: String,
+    kind: ProjectKind,
     project_id: String,
 ) -> Result<Vec<ProjectVersionItem>, String> {
     let source =
         ModpackSource::parse(&source).ok_or_else(|| "unknown modpack source".to_string())?;
     let client = http_client().map_err(failure)?;
-    licht_core::list_modpack_versions(&client, source, &project_id)
+    licht_core::list_modpack_versions(&client, source, kind, &project_id)
         .await
         .map_err(failure)
 }
