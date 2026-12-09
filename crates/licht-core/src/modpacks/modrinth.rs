@@ -397,6 +397,12 @@ fn is_kind(project: &ProjectResponse, kind: ProjectKind) -> bool {
             project.project_type == "mod"
                 && project.loaders.iter().any(|loader| loader == "datapack")
         }
+        // One that ships only for `datapack` has no mod builds to list.
+        ProjectKind::Mod => {
+            project.project_type == "mod"
+                && (project.loaders.is_empty()
+                    || project.loaders.iter().any(|loader| loader != "datapack"))
+        }
         _ => project.project_type == kind_slug(kind),
     }
 }
@@ -957,6 +963,16 @@ mod tests {
         assert!(parse_project(body, ProjectKind::Modpack, String::new()).is_err());
         assert!(parse_project(body, ProjectKind::Shader, String::new()).is_err());
         assert!(parse_project(body, ProjectKind::Mod, String::new()).is_ok());
+    }
+
+    #[test]
+    fn a_data_pack_without_mod_builds_is_not_a_mod() {
+        let only_datapack = r#"{"id":"A","slug":"a","title":"A","description":"",
+          "project_type":"mod","loaders":["datapack"]}"#;
+        assert!(parse_project(only_datapack, ProjectKind::Mod, String::new()).is_err());
+        let both = r#"{"id":"B","slug":"b","title":"B","description":"",
+          "project_type":"mod","loaders":["datapack","fabric"]}"#;
+        assert!(parse_project(both, ProjectKind::Mod, String::new()).is_ok());
     }
 
     #[test]

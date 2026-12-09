@@ -163,6 +163,22 @@ describe("toggleCategory", () => {
       ["technology"],
     );
   });
+
+  it("keeps one resolution, replacing the one chosen before", () => {
+    expect(
+      toggleCategory(
+        "resourcePack",
+        ["realistic", "resolution16x"],
+        "resolution32x",
+      ),
+    ).toEqual(["realistic", "resolution32x"]);
+  });
+
+  it("removes the chosen resolution", () => {
+    expect(
+      toggleCategory("resourcePack", ["resolution16x"], "resolution16x"),
+    ).toEqual([]);
+  });
 });
 
 describe("withSource", () => {
