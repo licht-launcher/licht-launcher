@@ -5,9 +5,9 @@ use url::Url;
 
 use crate::modpacks::description::markdown_to_safe_html;
 use crate::modpacks::types::{
-    ModpackLoader, ModpackSource, ProjectCategory, ProjectDetails, ProjectImage, ProjectLicense,
-    ProjectLinks, ProjectListItem, ProjectSearchFilters, ProjectSort, ProjectVersionItem,
-    ProjectVersionType, SourcePage, https_only, push_unique,
+    ModpackLoader, ModpackSource, ProjectCategory, ProjectDetails, ProjectImage, ProjectKind,
+    ProjectLicense, ProjectLinks, ProjectListItem, ProjectSearchFilters, ProjectSort,
+    ProjectVersionItem, ProjectVersionType, SourcePage, https_only, push_unique,
 };
 use crate::{CoreError, Result};
 
@@ -127,7 +127,7 @@ pub(super) async fn search_modrinth(
 ) -> Result<SourcePage> {
     let url = search_url(query, offset, limit, filters)?;
     let body = fetch_text(client, url, "modrinth_search").await?;
-    parse_search(&body)
+    parse_search(&body, filters.kind)
 }
 
 fn search_url(query: &str, offset: u64, limit: u32, filters: &ProjectSearchFilters) -> Result<Url> {
@@ -150,7 +150,7 @@ fn search_url(query: &str, offset: u64, limit: u32, filters: &ProjectSearchFilte
 /// Facets are ANDed between the inner lists. Loaders share one list, so a pack
 /// may use any of them; loaders are categories on Modrinth.
 fn search_facets(filters: &ProjectSearchFilters) -> Value {
-    let mut facets = vec![vec!["project_type:modpack".to_string()]];
+    let mut facets = vec![vec![format!("project_type:{}", kind_slug(filters.kind))]];
     if let Some(version) = filters.game_version() {
         facets.push(vec![format!("versions:{version}")]);
     }
@@ -192,40 +192,98 @@ fn loader_from_slug(slug: &str) -> Option<ModpackLoader> {
         .find(|loader| loader_slug(*loader) == slug)
 }
 
-fn category_from_slug(slug: &str) -> Option<ProjectCategory> {
-    ProjectCategory::ALL
-        .into_iter()
-        .find(|category| category_slug(*category) == slug)
-}
-
-/// Modrinth's modpack categories (`GET /v2/tag/category`); the shared list mirrors them.
-fn category_slug(category: ProjectCategory) -> &'static str {
-    match category {
-        ProjectCategory::Adventure => "adventure",
-        ProjectCategory::Challenging => "challenging",
-        ProjectCategory::Combat => "combat",
-        ProjectCategory::KitchenSink => "kitchen-sink",
-        ProjectCategory::Lightweight => "lightweight",
-        ProjectCategory::Magic => "magic",
-        ProjectCategory::Multiplayer => "multiplayer",
-        ProjectCategory::Optimization => "optimization",
-        ProjectCategory::Quests => "quests",
-        ProjectCategory::Technology => "technology",
+/// Modrinth's `project_type` for each kind, as its search facets and web paths spell it.
+fn kind_slug(kind: ProjectKind) -> &'static str {
+    match kind {
+        ProjectKind::Modpack => "modpack",
+        ProjectKind::Mod => "mod",
+        ProjectKind::ResourcePack => "resourcepack",
+        ProjectKind::Shader => "shader",
+        ProjectKind::Datapack => "datapack",
     }
 }
 
-pub(super) fn parse_search(body: &str) -> Result<SourcePage> {
+/// A slug counts as a category only when it belongs to the kind, so a mod's
+/// loader or a shader's feature tag never shows up as one.
+fn category_from_slug(kind: ProjectKind, slug: &str) -> Option<ProjectCategory> {
+    kind.categories()
+        .iter()
+        .copied()
+        .find(|category| category_slug(*category) == slug)
+}
+
+/// Modrinth's categories (`GET /v2/tag/category`); the shared list mirrors them.
+fn category_slug(category: ProjectCategory) -> &'static str {
+    use ProjectCategory as C;
+    match category {
+        C::Adventure => "adventure",
+        C::Cartoon => "cartoon",
+        C::Challenging => "challenging",
+        C::Combat => "combat",
+        C::Cursed => "cursed",
+        C::Decoration => "decoration",
+        C::Economy => "economy",
+        C::Equipment => "equipment",
+        C::Fantasy => "fantasy",
+        C::Food => "food",
+        C::GameMechanics => "game-mechanics",
+        C::KitchenSink => "kitchen-sink",
+        C::Library => "library",
+        C::Lightweight => "lightweight",
+        C::Magic => "magic",
+        C::Management => "management",
+        C::Minigame => "minigame",
+        C::Mobs => "mobs",
+        C::Modded => "modded",
+        C::Multiplayer => "multiplayer",
+        C::Optimization => "optimization",
+        C::Quests => "quests",
+        C::Realistic => "realistic",
+        C::SemiRealistic => "semi-realistic",
+        C::Simplistic => "simplistic",
+        C::Social => "social",
+        C::Storage => "storage",
+        C::Technology => "technology",
+        C::Themed => "themed",
+        C::Transportation => "transportation",
+        C::Tweaks => "tweaks",
+        C::Utility => "utility",
+        C::VanillaLike => "vanilla-like",
+        C::Worldgen => "worldgen",
+        C::Resolution8xOrLower => "8x-",
+        C::Resolution16x => "16x",
+        C::Resolution32x => "32x",
+        C::Resolution48x => "48x",
+        C::Resolution64x => "64x",
+        C::Resolution128x => "128x",
+        C::Resolution256x => "256x",
+        C::Resolution512xOrHigher => "512x+",
+    }
+}
+
+/// Loaders listed among `slugs`, or none for a kind the loader filter does not apply to.
+fn loaders_from_slugs(kind: ProjectKind, slugs: &[String]) -> Vec<ModpackLoader> {
+    let mut loaders = Vec::new();
+    if kind.has_loaders() {
+        for slug in slugs {
+            if let Some(loader) = loader_from_slug(slug) {
+                push_unique(&mut loaders, loader);
+            }
+        }
+    }
+    loaders
+}
+
+pub(super) fn parse_search(body: &str, kind: ProjectKind) -> Result<SourcePage> {
     let parsed: SearchResponse = serde_json::from_str(body).map_err(CoreError::LoaderJson)?;
     let items = parsed
         .hits
         .into_iter()
         .map(|hit| {
-            let mut loaders = Vec::new();
+            let loaders = loaders_from_slugs(kind, &hit.categories);
             let mut categories = Vec::new();
             for slug in &hit.categories {
-                if let Some(loader) = loader_from_slug(slug) {
-                    push_unique(&mut loaders, loader);
-                } else if let Some(category) = category_from_slug(slug) {
+                if let Some(category) = category_from_slug(kind, slug) {
                     push_unique(&mut categories, category);
                 }
             }
@@ -253,6 +311,7 @@ pub(super) fn parse_search(body: &str) -> Result<SourcePage> {
 /// author comes from the same search index the listing shows.
 pub(super) async fn get_modrinth_project(
     client: &Client,
+    kind: ProjectKind,
     project_id: &str,
 ) -> Result<ProjectDetails> {
     let project_endpoint = project_endpoint(project_id)?;
@@ -261,13 +320,13 @@ pub(super) async fn get_modrinth_project(
         fetch_text(client, project_endpoint, "modrinth_project"),
         fetch_text(client, author_url, "modrinth_author"),
     );
-    let author = parse_search(&author?)?
+    let author = parse_search(&author?, kind)?
         .items
         .into_iter()
         .next()
         .map(|item| item.author)
         .unwrap_or_default();
-    parse_project(&project?, author)
+    parse_project(&project?, kind, author)
 }
 
 fn project_endpoint(project_id: &str) -> Result<Url> {
@@ -296,11 +355,27 @@ fn author_search_url(project_id: &str) -> Result<Url> {
     Ok(url)
 }
 
-pub(super) fn parse_project(body: &str, author: String) -> Result<ProjectDetails> {
+/// Whether the project endpoint's answer is a project of `kind`.
+fn is_kind(project: &ProjectResponse, kind: ProjectKind) -> bool {
+    match kind {
+        // A data pack is a `mod` project that ships for the `datapack` loader.
+        ProjectKind::Datapack => {
+            project.project_type == "mod"
+                && project.loaders.iter().any(|loader| loader == "datapack")
+        }
+        _ => project.project_type == kind_slug(kind),
+    }
+}
+
+pub(super) fn parse_project(
+    body: &str,
+    kind: ProjectKind,
+    author: String,
+) -> Result<ProjectDetails> {
     let project: ProjectResponse = serde_json::from_str(body).map_err(CoreError::LoaderJson)?;
-    if project.project_type != "modpack" {
+    if !is_kind(&project, kind) {
         return Err(CoreError::ModpackMeta {
-            detail: "modrinth_project_not_modpack".into(),
+            detail: "modrinth_project_kind_mismatch".into(),
         });
     }
     let mut categories = Vec::new();
@@ -309,16 +384,11 @@ pub(super) fn parse_project(body: &str, author: String) -> Result<ProjectDetails
         .iter()
         .chain(&project.additional_categories)
     {
-        if let Some(category) = category_from_slug(slug) {
+        if let Some(category) = category_from_slug(kind, slug) {
             push_unique(&mut categories, category);
         }
     }
-    let mut loaders = Vec::new();
-    for slug in &project.loaders {
-        if let Some(loader) = loader_from_slug(slug) {
-            push_unique(&mut loaders, loader);
-        }
-    }
+    let loaders = loaders_from_slugs(kind, &project.loaders);
     // Modrinth lists game versions oldest first.
     let mut game_versions = project.game_versions;
     game_versions.reverse();
@@ -354,7 +424,11 @@ pub(super) fn parse_project(body: &str, author: String) -> Result<ProjectDetails
                 title: image.title.filter(|title| !title.is_empty()),
             })
             .collect(),
-        project_url: Some(format!("https://modrinth.com/modpack/{}", project.slug)),
+        project_url: Some(format!(
+            "https://modrinth.com/{}/{}",
+            kind_slug(kind),
+            project.slug
+        )),
         links: ProjectLinks {
             source: https_only(project.source_url),
             issues: https_only(project.issues_url),
@@ -532,7 +606,7 @@ mod tests {
             "author":"team"
           }]
         }"#;
-        let page = parse_search(body).expect("ok");
+        let page = parse_search(body, ProjectKind::Modpack).expect("ok");
         assert_eq!(page.items[0].name, "Cobblemon");
         assert_eq!(page.items[0].source, ModpackSource::Modrinth);
         assert_eq!(page.total, 0);
@@ -540,8 +614,11 @@ mod tests {
 
     #[test]
     fn reads_the_total_hit_count() {
-        let page =
-            parse_search(r#"{"hits":[],"offset":20,"limit":10,"total_hits":19217}"#).expect("ok");
+        let page = parse_search(
+            r#"{"hits":[],"offset":20,"limit":10,"total_hits":19217}"#,
+            ProjectKind::Modpack,
+        )
+        .expect("ok");
         assert!(page.items.is_empty());
         assert_eq!(page.total, 19217);
     }
@@ -575,6 +652,7 @@ mod tests {
     #[test]
     fn filters_become_anded_facets_and_the_sort_index() {
         let filters = ProjectSearchFilters {
+            kind: ProjectKind::Modpack,
             game_version: Some(" 1.20.1 ".into()),
             loaders: vec![ModpackLoader::Neoforge],
             categories: vec![ProjectCategory::KitchenSink, ProjectCategory::Quests],
@@ -624,6 +702,7 @@ mod tests {
     fn splits_loaders_from_shared_categories() {
         let page = parse_search(
             r#"{"hits":[{"project_id":"A","title":"A","description":"","categories":["fabric","lightweight","quilt","fabric","utility","optimization"]}],"total_hits":1}"#,
+            ProjectKind::Modpack,
         )
         .expect("ok");
         assert_eq!(
@@ -637,19 +716,22 @@ mod tests {
     }
 
     #[test]
-    fn every_loader_and_category_has_a_distinct_slug() {
-        let mut slugs: Vec<&str> = ModpackLoader::ALL.into_iter().map(loader_slug).collect();
-        slugs.extend(ProjectCategory::ALL.into_iter().map(category_slug));
-        let count = slugs.len();
-        slugs.sort_unstable();
-        slugs.dedup();
-        assert_eq!(slugs.len(), count);
+    fn every_loader_and_category_of_a_kind_has_a_distinct_slug() {
+        for kind in ProjectKind::ALL {
+            let mut slugs: Vec<&str> = ModpackLoader::ALL.into_iter().map(loader_slug).collect();
+            slugs.extend(kind.categories().iter().copied().map(category_slug));
+            let count = slugs.len();
+            slugs.sort_unstable();
+            slugs.dedup();
+            assert_eq!(slugs.len(), count, "{kind:?}");
+        }
     }
 
     #[test]
     fn reads_the_last_update_of_each_hit() {
         let page = parse_search(
             r#"{"hits":[{"project_id":"A","title":"A","description":"","date_modified":"2026-11-01T10:43:19.109719Z"}],"total_hits":1}"#,
+            ProjectKind::Modpack,
         )
         .expect("ok");
         assert_eq!(
@@ -705,7 +787,7 @@ mod tests {
             {"url":"http://insecure.example/b.png","featured":false,"ordering":2}
           ]
         }"#;
-        let details = parse_project(body, "robotkoer".into()).expect("ok");
+        let details = parse_project(body, ProjectKind::Modpack, "robotkoer".into()).expect("ok");
         assert_eq!(details.name, "Fabulously Optimized");
         assert_eq!(details.author, "robotkoer");
         assert_eq!(
@@ -786,8 +868,113 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_project_that_is_not_a_modpack() {
+    fn rejects_a_project_of_another_kind() {
         let body = r#"{"id":"A","slug":"a","title":"A","description":"","project_type":"mod"}"#;
-        assert!(parse_project(body, String::new()).is_err());
+        assert!(parse_project(body, ProjectKind::Modpack, String::new()).is_err());
+        assert!(parse_project(body, ProjectKind::Shader, String::new()).is_err());
+        assert!(parse_project(body, ProjectKind::Mod, String::new()).is_ok());
+    }
+
+    #[test]
+    fn each_kind_searches_its_project_type() {
+        let facets = |kind| {
+            let filters = ProjectSearchFilters {
+                kind,
+                ..ProjectSearchFilters::default()
+            };
+            query_value(&search_url("", 0, 10, &filters).expect("url"), "facets")
+        };
+        assert_eq!(
+            facets(ProjectKind::Mod).as_deref(),
+            Some(r#"[["project_type:mod"]]"#)
+        );
+        assert_eq!(
+            facets(ProjectKind::ResourcePack).as_deref(),
+            Some(r#"[["project_type:resourcepack"]]"#)
+        );
+        assert_eq!(
+            facets(ProjectKind::Shader).as_deref(),
+            Some(r#"[["project_type:shader"]]"#)
+        );
+        assert_eq!(
+            facets(ProjectKind::Datapack).as_deref(),
+            Some(r#"[["project_type:datapack"]]"#)
+        );
+    }
+
+    #[test]
+    fn resource_pack_resolutions_are_category_facets() {
+        let filters = ProjectSearchFilters {
+            kind: ProjectKind::ResourcePack,
+            categories: vec![
+                ProjectCategory::Resolution8xOrLower,
+                ProjectCategory::Resolution512xOrHigher,
+            ],
+            ..ProjectSearchFilters::default()
+        };
+        let url = search_url("", 0, 10, &filters).expect("url");
+        assert_eq!(
+            query_value(&url, "facets").as_deref(),
+            Some(r#"[["project_type:resourcepack"],["categories:8x-"],["categories:512x+"]]"#)
+        );
+    }
+
+    #[test]
+    fn a_hit_keeps_only_the_categories_of_its_kind() {
+        let body = r#"{"hits":[{"project_id":"A","title":"A","description":"",
+          "categories":["atmosphere","fantasy","iris","optifine","potato","vanilla-like"]}],"total_hits":1}"#;
+        let page = parse_search(body, ProjectKind::Shader).expect("ok");
+        assert_eq!(
+            page.items[0].categories,
+            vec![ProjectCategory::Fantasy, ProjectCategory::VanillaLike]
+        );
+        assert!(page.items[0].loaders.is_empty());
+    }
+
+    #[test]
+    fn loaders_are_only_read_for_kinds_that_have_them() {
+        let body = r#"{"hits":[{"project_id":"A","title":"A","description":"",
+          "categories":["datapack","fabric","forge","utility"]}],"total_hits":1}"#;
+        let datapacks = parse_search(body, ProjectKind::Datapack).expect("ok");
+        assert!(datapacks.items[0].loaders.is_empty());
+        assert_eq!(
+            datapacks.items[0].categories,
+            vec![ProjectCategory::Utility]
+        );
+        let mods = parse_search(body, ProjectKind::Mod).expect("ok");
+        assert_eq!(
+            mods.items[0].loaders,
+            vec![ModpackLoader::Fabric, ModpackLoader::Forge]
+        );
+    }
+
+    #[test]
+    fn a_data_pack_is_a_mod_project_for_the_datapack_loader() {
+        let datapack = r#"{"id":"A","slug":"veinminer","title":"A","description":"",
+          "project_type":"mod","loaders":["datapack","fabric"]}"#;
+        let details = parse_project(datapack, ProjectKind::Datapack, String::new()).expect("ok");
+        assert!(details.loaders.is_empty());
+        assert_eq!(
+            details.project_url.as_deref(),
+            Some("https://modrinth.com/datapack/veinminer")
+        );
+        let plain_mod = r#"{"id":"B","slug":"b","title":"B","description":"",
+          "project_type":"mod","loaders":["fabric"]}"#;
+        assert!(parse_project(plain_mod, ProjectKind::Datapack, String::new()).is_err());
+    }
+
+    #[test]
+    fn the_project_page_link_follows_the_kind() {
+        let body = r#"{"id":"A","slug":"fresh-animations","title":"A","description":"",
+          "project_type":"resourcepack","categories":["16x","realistic","entities"]}"#;
+        let details = parse_project(body, ProjectKind::ResourcePack, String::new()).expect("ok");
+        assert_eq!(
+            details.project_url.as_deref(),
+            Some("https://modrinth.com/resourcepack/fresh-animations")
+        );
+        assert_eq!(
+            details.categories,
+            vec![ProjectCategory::Resolution16x, ProjectCategory::Realistic]
+        );
     }
 }

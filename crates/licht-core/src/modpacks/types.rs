@@ -156,35 +156,149 @@ impl ModpackLoader {
     pub const ALL: [Self; 4] = [Self::Fabric, Self::Forge, Self::Neoforge, Self::Quilt];
 }
 
+/// The kinds of project the store lists.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum ProjectKind {
+    #[default]
+    Modpack,
+    Mod,
+    ResourcePack,
+    Shader,
+    Datapack,
+}
+
+impl ProjectKind {
+    pub const ALL: [Self; 5] = [
+        Self::Modpack,
+        Self::Mod,
+        Self::ResourcePack,
+        Self::Shader,
+        Self::Datapack,
+    ];
+
+    /// Whether projects of this kind target a mod loader, so the loader filter applies.
+    pub fn has_loaders(self) -> bool {
+        matches!(self, Self::Modpack | Self::Mod)
+    }
+
+    /// The shared categories a search of this kind can be narrowed to, in sidebar order.
+    pub fn categories(self) -> &'static [ProjectCategory] {
+        use ProjectCategory as C;
+        match self {
+            Self::Modpack => &[
+                C::Adventure,
+                C::Challenging,
+                C::Combat,
+                C::KitchenSink,
+                C::Lightweight,
+                C::Magic,
+                C::Multiplayer,
+                C::Optimization,
+                C::Quests,
+                C::Technology,
+            ],
+            // Modrinth tags data packs with the mod categories.
+            Self::Mod | Self::Datapack => &[
+                C::Adventure,
+                C::Cursed,
+                C::Decoration,
+                C::Economy,
+                C::Equipment,
+                C::Food,
+                C::GameMechanics,
+                C::Library,
+                C::Magic,
+                C::Management,
+                C::Minigame,
+                C::Mobs,
+                C::Optimization,
+                C::Social,
+                C::Storage,
+                C::Technology,
+                C::Transportation,
+                C::Utility,
+                C::Worldgen,
+            ],
+            Self::ResourcePack => &[
+                C::Combat,
+                C::Cursed,
+                C::Decoration,
+                C::Modded,
+                C::Realistic,
+                C::Simplistic,
+                C::Themed,
+                C::Tweaks,
+                C::Utility,
+                C::VanillaLike,
+                C::Resolution8xOrLower,
+                C::Resolution16x,
+                C::Resolution32x,
+                C::Resolution48x,
+                C::Resolution64x,
+                C::Resolution128x,
+                C::Resolution256x,
+                C::Resolution512xOrHigher,
+            ],
+            Self::Shader => &[
+                C::Cartoon,
+                C::Cursed,
+                C::Fantasy,
+                C::Realistic,
+                C::SemiRealistic,
+                C::VanillaLike,
+            ],
+        }
+    }
+}
+
 /// Licht's shared category list; each source maps it to its own categories.
+/// Which ones apply depends on the kind: see [`ProjectKind::categories`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum ProjectCategory {
     Adventure,
+    Cartoon,
     Challenging,
     Combat,
+    Cursed,
+    Decoration,
+    Economy,
+    Equipment,
+    Fantasy,
+    Food,
+    GameMechanics,
     KitchenSink,
+    Library,
     Lightweight,
     Magic,
+    Management,
+    Minigame,
+    Mobs,
+    Modded,
     Multiplayer,
     Optimization,
     Quests,
+    Realistic,
+    SemiRealistic,
+    Simplistic,
+    Social,
+    Storage,
     Technology,
-}
-
-impl ProjectCategory {
-    pub const ALL: [Self; 10] = [
-        Self::Adventure,
-        Self::Challenging,
-        Self::Combat,
-        Self::KitchenSink,
-        Self::Lightweight,
-        Self::Magic,
-        Self::Multiplayer,
-        Self::Optimization,
-        Self::Quests,
-        Self::Technology,
-    ];
+    Themed,
+    Transportation,
+    Tweaks,
+    Utility,
+    VanillaLike,
+    Worldgen,
+    Resolution8xOrLower,
+    Resolution16x,
+    Resolution32x,
+    Resolution48x,
+    Resolution64x,
+    Resolution128x,
+    Resolution256x,
+    Resolution512xOrHigher,
 }
 
 /// Appends `value` unless the list already has it, keeping first-seen order.
@@ -203,15 +317,18 @@ pub enum ProjectSort {
     Relevance,
 }
 
-/// Optional narrowing of the merged modpack search. `None` means "any".
+/// What the merged search lists and how it is narrowed. `None` means "any".
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectSearchFilters {
+    pub kind: ProjectKind,
     /// A Minecraft version id such as `1.20.1`.
     pub game_version: Option<String>,
-    /// A pack matches when it supports any of these; empty means any loader.
+    /// A project matches when it supports any of these; empty means any loader.
+    /// Only kinds with loaders accept any.
     pub loaders: Vec<ModpackLoader>,
-    /// A pack must have every one of these; empty means any category.
+    /// A project must have every one of these; empty means any category.
+    /// Each must belong to the kind.
     pub categories: Vec<ProjectCategory>,
     /// Search only this source; `None` searches both.
     pub source: Option<ModpackSource>,

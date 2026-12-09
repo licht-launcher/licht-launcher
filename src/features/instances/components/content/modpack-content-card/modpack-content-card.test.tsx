@@ -119,7 +119,7 @@ describe("ModpackContentCard", () => {
     expect(
       screen.getByRole("region", { name: "Modpack content" }),
     ).not.toHaveTextContent(/robotkoer/);
-    expect(getProject).toHaveBeenCalledWith("modrinth", "fo");
+    expect(getProject).toHaveBeenCalledWith("modrinth", "modpack", "fo");
   });
 
   it("shows the details saved at install right away, without asking the store", () => {

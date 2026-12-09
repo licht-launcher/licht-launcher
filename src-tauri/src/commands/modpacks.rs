@@ -1,5 +1,5 @@
 use licht_core::{
-    DatabaseClient, DownloadProgress, InstanceEntry, ModpackSource, ProjectDetails,
+    DatabaseClient, DownloadProgress, InstanceEntry, ModpackSource, ProjectDetails, ProjectKind,
     ProjectSearchFilters, ProjectSearchPage, ProjectVersionItem, install_curseforge_files,
     install_mrpack_files, load_instance,
 };
@@ -30,11 +30,15 @@ pub fn modpack_sources() -> Vec<ModpackSource> {
 }
 
 #[tauri::command]
-pub async fn get_project(source: String, project_id: String) -> Result<ProjectDetails, String> {
+pub async fn get_project(
+    source: String,
+    kind: ProjectKind,
+    project_id: String,
+) -> Result<ProjectDetails, String> {
     let source =
         ModpackSource::parse(&source).ok_or_else(|| "unknown modpack source".to_string())?;
     let client = http_client().map_err(failure)?;
-    licht_core::get_project(&client, source, &project_id)
+    licht_core::get_project(&client, source, kind, &project_id)
         .await
         .map_err(failure)
 }

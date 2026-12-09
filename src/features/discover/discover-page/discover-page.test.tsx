@@ -221,6 +221,7 @@ describe("Discover page", () => {
           query: "atm",
           page: 1,
           filters: {
+            kind: "modpack",
             gameVersion: null,
             loaders: ["fabric"],
             categories: ["magic"],

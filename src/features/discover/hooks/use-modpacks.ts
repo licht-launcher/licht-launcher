@@ -72,7 +72,7 @@ export function useModpack(
 ) {
   return useQuery({
     queryKey: ["modpacks", "details", source, projectId],
-    queryFn: () => getProject(source, projectId),
+    queryFn: () => getProject(source, "modpack", projectId),
     enabled,
     ...PACK_QUERY_OPTIONS,
   });

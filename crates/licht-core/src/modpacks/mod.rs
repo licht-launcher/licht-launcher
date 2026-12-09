@@ -19,7 +19,7 @@ pub use mrpack::{
     MODPACK_INDEX_FILE, apply_mrpack_loader, install_mrpack_files, mrpack_download_tasks,
 };
 pub use types::{
-    ModpackLoader, ModpackSource, ProjectCategory, ProjectDetails, ProjectListItem,
+    ModpackLoader, ModpackSource, ProjectCategory, ProjectDetails, ProjectKind, ProjectListItem,
     ProjectSearchFilters, ProjectSearchPage, ProjectSort, ProjectVersionItem,
 };
 
@@ -77,7 +77,12 @@ async fn store_details(
     project_id: &str,
 ) -> Result<Option<ProjectDetails>> {
     match context
-        .metadata(get_project(client, source, project_id))
+        .metadata(get_project(
+            client,
+            source,
+            ProjectKind::Modpack,
+            project_id,
+        ))
         .await
     {
         Ok(details) => Ok(Some(details)),

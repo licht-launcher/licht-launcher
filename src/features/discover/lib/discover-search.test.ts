@@ -79,6 +79,7 @@ describe("searchFilters and filterParams", () => {
       sort: "downloads",
     });
     expect(filters).toEqual({
+      kind: "modpack",
       gameVersion: "1.20.1",
       loaders: ["fabric"],
       categories: ["magic", "quests"],

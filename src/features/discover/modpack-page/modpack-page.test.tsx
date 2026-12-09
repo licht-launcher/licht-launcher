@@ -129,6 +129,7 @@ describe("Modpack page", () => {
     ).toHaveTextContent("Compatibility");
     expect(invoke).toHaveBeenCalledWith("get_project", {
       source: "modrinth",
+      kind: "modpack",
       projectId: "1KVo5zza",
     });
   });

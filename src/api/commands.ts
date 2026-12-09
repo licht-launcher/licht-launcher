@@ -29,6 +29,7 @@ import type { JavaStatus } from "@/lib/generated/JavaStatus";
 import type { LoaderBuild } from "@/lib/generated/LoaderBuild";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
 import type { ProjectDetails } from "@/lib/generated/ProjectDetails";
+import type { ProjectKind } from "@/lib/generated/ProjectKind";
 import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
 import type { ProjectSearchPage } from "@/lib/generated/ProjectSearchPage";
 import type { ProjectVersionItem } from "@/lib/generated/ProjectVersionItem";
@@ -195,9 +196,10 @@ export function listModpackSources(): Promise<ModpackSource[]> {
 
 export function getProject(
   source: ModpackSource,
+  kind: ProjectKind,
   projectId: string,
 ): Promise<ProjectDetails> {
-  return invoke("get_project", { source, projectId });
+  return invoke("get_project", { source, kind, projectId });
 }
 
 export function listModpackVersions(

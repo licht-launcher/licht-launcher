@@ -15,8 +15,8 @@ use std::collections::{HashMap, HashSet};
 use tokio::sync::OnceCell;
 
 use crate::modpacks::types::{
-    ModpackLoader, ProjectCategory, ProjectDetails, ProjectListItem, ProjectSearchFilters,
-    ProjectSort, ProjectVersionItem, SourcePage,
+    ModpackLoader, ProjectCategory, ProjectDetails, ProjectKind, ProjectListItem,
+    ProjectSearchFilters, ProjectSort, ProjectVersionItem, SourcePage,
 };
 use crate::{CoreError, Result};
 
@@ -28,7 +28,17 @@ const MOD_URL: &str = "https://api.curseforge.com/v1/mods";
 const FILES_URL: &str = "https://api.curseforge.com/v1/mods/files";
 const CATEGORIES_URL: &str = "https://api.curseforge.com/v1/categories";
 const GAME_ID: &str = "432";
-const CLASS_ID: &str = "4471";
+
+/// CurseForge's class id for each kind of project.
+fn class_id(kind: ProjectKind) -> &'static str {
+    match kind {
+        ProjectKind::Modpack => "4471",
+        ProjectKind::Mod => "6",
+        ProjectKind::ResourcePack => "12",
+        ProjectKind::Shader => "6552",
+        ProjectKind::Datapack => "6945",
+    }
+}
 
 pub const CURSEFORGE_API_KEY_ENV: &str = "LICHT_CURSEFORGE_API_KEY";
 
@@ -42,12 +52,28 @@ pub fn curseforge_api_key() -> Result<String> {
     }
 }
 
-/// Modpack category ids by slug, loaded once per run (they rarely change).
-static MODPACK_CATEGORIES: OnceCell<HashMap<String, u64>> = OnceCell::const_new();
+/// Category ids by slug of one class, loaded once per run (they rarely change).
+type CategoryIds = OnceCell<HashMap<String, u64>>;
 
-/// Whether a CurseForge search can honor this category filter.
-pub(super) fn serves_category(category: ProjectCategory) -> bool {
-    api::category_slug(category).is_some()
+static MODPACK_CATEGORIES: CategoryIds = OnceCell::const_new();
+static MOD_CATEGORIES: CategoryIds = OnceCell::const_new();
+static RESOURCE_PACK_CATEGORIES: CategoryIds = OnceCell::const_new();
+static SHADER_CATEGORIES: CategoryIds = OnceCell::const_new();
+static DATAPACK_CATEGORIES: CategoryIds = OnceCell::const_new();
+
+fn category_ids(kind: ProjectKind) -> &'static CategoryIds {
+    match kind {
+        ProjectKind::Modpack => &MODPACK_CATEGORIES,
+        ProjectKind::Mod => &MOD_CATEGORIES,
+        ProjectKind::ResourcePack => &RESOURCE_PACK_CATEGORIES,
+        ProjectKind::Shader => &SHADER_CATEGORIES,
+        ProjectKind::Datapack => &DATAPACK_CATEGORIES,
+    }
+}
+
+/// Whether a CurseForge search of `kind` can honor this category filter.
+pub(super) fn serves_category(kind: ProjectKind, category: ProjectCategory) -> bool {
+    api::category_slug(kind, category).is_some()
 }
 
 pub(super) async fn search_curseforge(
@@ -63,12 +89,12 @@ pub(super) async fn search_curseforge(
     }
     let mut category_ids = Vec::with_capacity(filters.categories.len());
     for &category in &filters.categories {
-        match category_id(client, &key, category).await? {
+        match category_id(client, &key, filters.kind, category).await? {
             Some(id) => category_ids.push(id),
             None => {
                 tracing::warn!(
                     ?category,
-                    "CurseForge has no matching modpack category; leaving it out of this search"
+                    "CurseForge has no matching category; leaving it out of this search"
                 );
                 return Ok(SourcePage {
                     items: Vec::new(),
@@ -89,7 +115,7 @@ pub(super) async fn search_curseforge(
         async move {
             let url = search_url(query, index, page_size, filters, &category_ids, loader)?;
             let body = api::get_api(client, &key, url.as_str(), "curseforge_search").await?;
-            api::parse_search(&body)
+            api::parse_search(&body, filters.kind)
         }
     }))
     .await?;
@@ -121,13 +147,21 @@ fn merge_loader_pages(mut pages: Vec<SourcePage>, sort: ProjectSort) -> SourcePa
     SourcePage { items, total }
 }
 
-async fn category_id(client: &Client, key: &str, category: ProjectCategory) -> Result<Option<u64>> {
-    let Some(slug) = api::category_slug(category) else {
+async fn category_id(
+    client: &Client,
+    key: &str,
+    kind: ProjectKind,
+    category: ProjectCategory,
+) -> Result<Option<u64>> {
+    let Some(slug) = api::category_slug(kind, category) else {
         return Ok(None);
     };
-    let ids = MODPACK_CATEGORIES
+    let ids = category_ids(kind)
         .get_or_try_init(|| async {
-            let url = format!("{CATEGORIES_URL}?gameId={GAME_ID}&classId={CLASS_ID}");
+            let url = format!(
+                "{CATEGORIES_URL}?gameId={GAME_ID}&classId={}",
+                class_id(kind)
+            );
             let body = api::get_api(client, key, &url, "curseforge_categories").await?;
             api::parse_categories(&body)
         })
@@ -149,7 +183,7 @@ fn search_url(
     {
         let mut pairs = url.query_pairs_mut();
         pairs.append_pair("gameId", GAME_ID);
-        pairs.append_pair("classId", CLASS_ID);
+        pairs.append_pair("classId", class_id(filters.kind));
         pairs.append_pair("sortField", api::sort_field(filters.sort));
         pairs.append_pair("sortOrder", "desc");
         if let Some(version) = filters.game_version() {
@@ -172,7 +206,11 @@ fn search_url(
     Ok(url)
 }
 
-pub(super) async fn get_curseforge_mod(client: &Client, mod_id: &str) -> Result<ProjectDetails> {
+pub(super) async fn get_curseforge_mod(
+    client: &Client,
+    kind: ProjectKind,
+    mod_id: &str,
+) -> Result<ProjectDetails> {
     let key = curseforge_api_key()?;
     let mod_id = parse_mod_id(mod_id)?;
     let mod_url = format!("{MOD_URL}/{mod_id}");
@@ -181,7 +219,7 @@ pub(super) async fn get_curseforge_mod(client: &Client, mod_id: &str) -> Result<
         api::get_api(client, &key, &mod_url, "curseforge_mod"),
         api::get_api(client, &key, &description_url, "curseforge_description"),
     );
-    api::parse_mod(&project?, &description?)
+    api::parse_mod(&project?, &description?, kind)
 }
 
 /// Files fetched per request; CurseForge's maximum page size.
@@ -517,6 +555,7 @@ mod tests {
     #[test]
     fn filters_become_curseforge_search_parameters() {
         let filters = ProjectSearchFilters {
+            kind: ProjectKind::Modpack,
             game_version: Some("1.20.1".into()),
             loaders: vec![crate::modpacks::types::ModpackLoader::Fabric],
             categories: vec![ProjectCategory::Technology, ProjectCategory::Magic],
@@ -537,6 +576,50 @@ mod tests {
         assert!(pairs.contains(&("gameVersion".into(), "1.20.1".into())));
         assert!(pairs.contains(&("modLoaderType".into(), "4".into())));
         assert!(pairs.contains(&("categoryIds".into(), "[4472,4473]".into())));
+    }
+
+    #[test]
+    fn each_kind_searches_its_class() {
+        let class = |kind| {
+            let filters = ProjectSearchFilters {
+                kind,
+                ..ProjectSearchFilters::default()
+            };
+            search_url("", 0, 10, &filters, &[], None)
+                .expect("url")
+                .query_pairs()
+                .find(|(key, _)| key == "classId")
+                .map(|(_, value)| value.into_owned())
+        };
+        assert_eq!(class(ProjectKind::Modpack).as_deref(), Some("4471"));
+        assert_eq!(class(ProjectKind::Mod).as_deref(), Some("6"));
+        assert_eq!(class(ProjectKind::ResourcePack).as_deref(), Some("12"));
+        assert_eq!(class(ProjectKind::Shader).as_deref(), Some("6552"));
+        assert_eq!(class(ProjectKind::Datapack).as_deref(), Some("6945"));
+    }
+
+    #[test]
+    fn a_category_is_served_only_where_the_kind_has_a_match() {
+        assert!(serves_category(
+            ProjectKind::Mod,
+            ProjectCategory::Optimization
+        ));
+        assert!(!serves_category(
+            ProjectKind::Modpack,
+            ProjectCategory::Optimization
+        ));
+        assert!(serves_category(
+            ProjectKind::Shader,
+            ProjectCategory::VanillaLike
+        ));
+        assert!(!serves_category(
+            ProjectKind::Shader,
+            ProjectCategory::Cartoon
+        ));
+        assert!(!serves_category(
+            ProjectKind::Shader,
+            ProjectCategory::Magic
+        ));
     }
 
     #[test]

@@ -9,8 +9,9 @@ import type { ProjectCategory } from "@/lib/generated/ProjectCategory";
 import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
 import type { ProjectSort } from "@/lib/generated/ProjectSort";
 
-/** No narrowing: every source, sorted by relevance. */
+/** No narrowing: every modpack from every source, sorted by relevance. */
 export const DEFAULT_SEARCH_FILTERS: ProjectSearchFilters = {
+  kind: "modpack",
   gameVersion: null,
   loaders: [],
   categories: [],
@@ -72,6 +73,7 @@ export function parseDiscoverSearch(
 /** The search filters a Discover URL asks for. */
 export function searchFilters(search: DiscoverSearch): ProjectSearchFilters {
   return {
+    kind: DEFAULT_SEARCH_FILTERS.kind,
     gameVersion: search.version ?? null,
     loaders: search.loaders ?? [],
     categories: search.categories ?? [],
