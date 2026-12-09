@@ -1,10 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { CalendarClockIcon, DownloadIcon, PackageIcon } from "lucide-react";
 import { CategoryBadge } from "@/features/discover/components/category-badge";
+import { kindSlug } from "@/features/discover/lib/discover-search";
 import {
   formatDownloads,
   formatUpdatedAt,
 } from "@/features/discover/lib/format";
+import type { ProjectKind } from "@/lib/generated/ProjectKind";
 import type { ProjectListItem } from "@/lib/generated/ProjectListItem";
 import { formatTimeAgo } from "@/lib/time-ago";
 
@@ -14,13 +16,15 @@ import { modpackRowStyles } from "./modpack-row.styles";
 const MAX_ROW_CATEGORIES = 3;
 
 /**
- * One search result; the whole row links to the pack's store page.
+ * One search result; the whole row links to the project's store page.
  * `now` is shared by every row so relative times agree.
  */
 export function ModpackRow({
+  kind,
   modpack,
   now,
 }: {
+  kind: ProjectKind;
   modpack: ProjectListItem;
   now: number;
 }) {
@@ -29,8 +33,12 @@ export function ModpackRow({
 
   return (
     <Link
-      to="/discover/$source/$projectId"
-      params={{ source: modpack.source, projectId: modpack.id }}
+      to="/discover/$kind/$source/$projectId"
+      params={{
+        kind: kindSlug(kind),
+        source: modpack.source,
+        projectId: modpack.id,
+      }}
       className={modpackRowStyles.link}
     >
       {modpack.iconUrl ? (

@@ -58,7 +58,7 @@ describe("CreateInstanceMenu", () => {
     ]);
   });
 
-  it("opens Discover from the modpack option", async () => {
+  it("opens Discover's modpacks tab from the modpack option", async () => {
     const { trigger, onScratch } = renderMenu();
     await open(trigger);
 
@@ -66,8 +66,9 @@ describe("CreateInstanceMenu", () => {
 
     expect(navigate).toHaveBeenCalledOnce();
     expect(navigate).toHaveBeenCalledWith({
-      to: "/discover",
-      search: lastDiscoverSearch(),
+      to: "/discover/$kind",
+      params: { kind: "modpacks" },
+      search: lastDiscoverSearch("modpack"),
     });
     expect(onScratch).not.toHaveBeenCalled();
     expect(upload.mutate).not.toHaveBeenCalled();

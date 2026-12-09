@@ -17,7 +17,9 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { ModpackRow } from "@/features/discover/components/modpack-row";
+import { KIND_BY_VALUE } from "@/features/discover/lib/filter-options";
 import { modpackKey } from "@/features/discover/lib/merge-pages";
+import type { ProjectKind } from "@/lib/generated/ProjectKind";
 import type { ProjectListItem } from "@/lib/generated/ProjectListItem";
 
 import { modpackListStyles } from "./modpack-list.styles";
@@ -47,6 +49,7 @@ let lastPosition: ListPosition | null = null;
  * `positionKey` names the search, so its scroll position can be restored.
  */
 export function ModpackList({
+  kind,
   positionKey,
   items,
   hasMore,
@@ -54,6 +57,7 @@ export function ModpackList({
   loadMoreFailed,
   onLoadMore,
 }: {
+  kind: ProjectKind;
   positionKey: string;
   items: readonly ProjectListItem[];
   hasMore: boolean;
@@ -167,9 +171,13 @@ export function ModpackList({
               style={{ transform: `translateY(${row.start}px)` }}
             >
               {modpack ? (
-                <ModpackRow modpack={modpack} now={now} />
+                <ModpackRow kind={kind} modpack={modpack} now={now} />
               ) : (
-                <LoadMoreFooter failed={loadMoreFailed} onRetry={onLoadMore} />
+                <LoadMoreFooter
+                  noun={KIND_BY_VALUE.get(kind)?.noun ?? "results"}
+                  failed={loadMoreFailed}
+                  onRetry={onLoadMore}
+                />
               )}
             </li>
           );
@@ -180,9 +188,11 @@ export function ModpackList({
 }
 
 function LoadMoreFooter({
+  noun,
   failed,
   onRetry,
 }: {
+  noun: string;
   failed: boolean;
   onRetry: () => void;
 }) {
@@ -190,7 +200,7 @@ function LoadMoreFooter({
     return (
       <div role="alert" className={modpackListStyles.footer}>
         <span className={modpackListStyles.error}>
-          Could not load more modpacks.
+          Could not load more {noun}.
         </span>
         <Button type="button" variant="outline" size="sm" onClick={onRetry}>
           Retry
@@ -201,7 +211,7 @@ function LoadMoreFooter({
   return (
     <div role="status" className={modpackListStyles.footer}>
       <Spinner aria-hidden />
-      Loading more modpacks…
+      Loading more {noun}…
     </div>
   );
 }

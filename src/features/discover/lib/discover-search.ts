@@ -1,11 +1,16 @@
 import {
-  CATEGORY_OPTIONS,
+  ALL_CATEGORIES,
+  categoryOptions,
+  KIND_BY_VALUE,
+  KIND_OPTIONS,
+  kindHasLoaders,
   LOADER_OPTIONS,
   SORT_OPTIONS,
 } from "@/features/discover/lib/filter-options";
 import type { ModpackLoader } from "@/lib/generated/ModpackLoader";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
 import type { ProjectCategory } from "@/lib/generated/ProjectCategory";
+import type { ProjectKind } from "@/lib/generated/ProjectKind";
 import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
 import type { ProjectSort } from "@/lib/generated/ProjectSort";
 
@@ -64,19 +69,28 @@ export function parseDiscoverSearch(
     q: q === "" ? undefined : q,
     version: version === "" ? undefined : version,
     loaders: chosenLoaders(search),
-    categories: pickAll(search.categories, values(CATEGORY_OPTIONS)),
+    categories: pickAll(search.categories, ALL_CATEGORIES),
     source: pick(search.source, MODPACK_SOURCES),
     sort: sort === DEFAULT_SEARCH_FILTERS.sort ? undefined : sort,
   };
 }
 
-/** The search filters a Discover URL asks for. */
-export function searchFilters(search: DiscoverSearch): ProjectSearchFilters {
+/**
+ * The search of `kind` a Discover URL asks for. Loaders and categories the
+ * kind does not have are left out, since the search would reject them.
+ */
+export function searchFilters(
+  kind: ProjectKind,
+  search: DiscoverSearch,
+): ProjectSearchFilters {
+  const categories = values(categoryOptions(kind));
   return {
-    kind: DEFAULT_SEARCH_FILTERS.kind,
+    kind,
     gameVersion: search.version ?? null,
-    loaders: search.loaders ?? [],
-    categories: search.categories ?? [],
+    loaders: kindHasLoaders(kind) ? (search.loaders ?? []) : [],
+    categories: (search.categories ?? []).filter((category) =>
+      categories.includes(category),
+    ),
     source: search.source ?? null,
     sort: search.sort ?? DEFAULT_SEARCH_FILTERS.sort,
   };
@@ -126,27 +140,68 @@ export function toggleLoader(
  * result keeps the sidebar's order so equal choices make equal searches.
  */
 export function toggleCategory(
+  kind: ProjectKind,
   categories: readonly ProjectCategory[],
   category: ProjectCategory,
 ): ProjectCategory[] {
   const chosen = categories.includes(category);
-  return values(CATEGORY_OPTIONS).filter((option) =>
+  return values(categoryOptions(kind)).filter((option) =>
     option === category ? !chosen : categories.includes(option),
   );
 }
 
-/** Categories CurseForge has no modpack category for (see docs/integrations/CURSEFORGE.md). */
-const CURSEFORGE_MISSING_CATEGORIES: readonly ProjectCategory[] = [
-  "optimization",
-];
+/**
+ * The categories CurseForge has a match for in each kind's class; mirrors the
+ * core's mapping (see docs/integrations/CURSEFORGE.md).
+ */
+const CURSEFORGE_CATEGORIES: Record<ProjectKind, readonly ProjectCategory[]> = {
+  modpack: [
+    "adventure",
+    "challenging",
+    "combat",
+    "kitchenSink",
+    "lightweight",
+    "magic",
+    "multiplayer",
+    "quests",
+    "technology",
+  ],
+  mod: [
+    "adventure",
+    "equipment",
+    "food",
+    "library",
+    "magic",
+    "mobs",
+    "optimization",
+    "storage",
+    "technology",
+    "transportation",
+    "utility",
+    "worldgen",
+  ],
+  resourcePack: [
+    "modded",
+    "realistic",
+    "resolution16x",
+    "resolution32x",
+    "resolution64x",
+    "resolution128x",
+    "resolution256x",
+    "resolution512xOrHigher",
+  ],
+  shader: ["fantasy", "realistic", "vanillaLike"],
+  datapack: ["adventure", "library", "magic", "technology", "utility"],
+};
 
-/** Whether a search limited to `source` can narrow by `category`. */
+/** Whether a search of `kind` limited to `source` can narrow by `category`. */
 export function categorySearchable(
+  kind: ProjectKind,
   category: ProjectCategory,
   source: ModpackSource | null,
 ): boolean {
   return (
-    source !== "curseforge" || !CURSEFORGE_MISSING_CATEGORIES.includes(category)
+    source !== "curseforge" || CURSEFORGE_CATEGORIES[kind].includes(category)
   );
 }
 
@@ -159,11 +214,21 @@ export function withSource(
     ...filters,
     source,
     categories: filters.categories.filter((category) =>
-      categorySearchable(category, source),
+      categorySearchable(filters.kind, category, source),
     ),
   };
 }
 
 export function parseModpackSource(value: string): ModpackSource | null {
   return pick(value, MODPACK_SOURCES) ?? null;
+}
+
+/** The kind a Discover URL segment such as `resource-packs` names. */
+export function parseKindSlug(slug: string): ProjectKind | null {
+  return KIND_OPTIONS.find((option) => option.slug === slug)?.value ?? null;
+}
+
+/** The Discover URL segment of `kind`. */
+export function kindSlug(kind: ProjectKind): string {
+  return KIND_BY_VALUE.get(kind)?.slug ?? kind;
 }

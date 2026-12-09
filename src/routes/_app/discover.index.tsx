@@ -1,45 +1,20 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { PageTransition } from "@/components/ui/page-transition";
-import { DiscoverPage } from "@/features/discover/discover-page";
+import { kindSlug } from "@/features/discover/lib/discover-search";
 import {
-  filterParams,
-  parseDiscoverSearch,
-  searchFilters,
-} from "@/features/discover/lib/discover-search";
-import { rememberDiscoverSearch } from "@/features/discover/lib/last-search";
+  lastDiscoverKind,
+  lastDiscoverSearch,
+} from "@/features/discover/lib/last-search";
 
+/** Discover opens on the tab used last this session, with its search. */
 export const Route = createFileRoute("/_app/discover/")({
-  validateSearch: parseDiscoverSearch,
-  component: DiscoverRoute,
+  beforeLoad: () => {
+    const kind = lastDiscoverKind();
+    throw redirect({
+      to: "/discover/$kind",
+      params: { kind: kindSlug(kind) },
+      search: lastDiscoverSearch(kind),
+      replace: true,
+    });
+  },
 });
-
-function DiscoverRoute() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  useEffect(() => {
-    rememberDiscoverSearch(search);
-  }, [search]);
-  return (
-    <PageTransition>
-      <DiscoverPage
-        query={search.q ?? ""}
-        filters={searchFilters(search)}
-        onSearch={(query) =>
-          void navigate({
-            search: (current) => ({ ...current, q: query || undefined }),
-          })
-        }
-        onFiltersChange={(filters) =>
-          void navigate({
-            search: (current) => ({
-              q: current.q,
-              ...filterParams(filters),
-            }),
-          })
-        }
-      />
-    </PageTransition>
-  );
-}

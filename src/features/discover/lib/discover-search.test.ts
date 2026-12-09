@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  categorySearchable,
   DEFAULT_SEARCH_FILTERS,
   filterParams,
+  kindSlug,
   parseDiscoverSearch,
+  parseKindSlug,
   parseModpackSource,
   searchFilters,
   toggleCategory,
@@ -70,7 +73,7 @@ describe("parseDiscoverSearch", () => {
 
 describe("searchFilters and filterParams", () => {
   it("turn URL state into search filters and back", () => {
-    const filters = searchFilters({
+    const filters = searchFilters("modpack", {
       q: "x",
       version: "1.20.1",
       loaders: ["fabric"],
@@ -96,13 +99,34 @@ describe("searchFilters and filterParams", () => {
   });
 
   it("leave defaults out of the URL", () => {
-    expect(searchFilters({})).toEqual(DEFAULT_SEARCH_FILTERS);
+    expect(searchFilters("modpack", {})).toEqual(DEFAULT_SEARCH_FILTERS);
     expect(filterParams(DEFAULT_SEARCH_FILTERS)).toEqual({
       version: undefined,
       loaders: undefined,
       categories: undefined,
       source: undefined,
       sort: undefined,
+    });
+  });
+
+  it("leave out loaders and categories the kind does not have", () => {
+    expect(
+      searchFilters("shader", {
+        loaders: ["fabric"],
+        categories: ["magic", "fantasy", "resolution16x"],
+      }),
+    ).toEqual({
+      ...DEFAULT_SEARCH_FILTERS,
+      kind: "shader",
+      categories: ["fantasy"],
+    });
+    expect(
+      searchFilters("mod", { loaders: ["forge"], categories: ["worldgen"] }),
+    ).toEqual({
+      ...DEFAULT_SEARCH_FILTERS,
+      kind: "mod",
+      loaders: ["forge"],
+      categories: ["worldgen"],
     });
   });
 });
@@ -128,16 +152,16 @@ describe("parseDiscoverSearch legacy loader", () => {
 
 describe("toggleCategory", () => {
   it("adds a category in the sidebar's order", () => {
-    expect(toggleCategory(["technology"], "magic")).toEqual([
+    expect(toggleCategory("modpack", ["technology"], "magic")).toEqual([
       "magic",
       "technology",
     ]);
   });
 
   it("removes a chosen category", () => {
-    expect(toggleCategory(["magic", "technology"], "magic")).toEqual([
-      "technology",
-    ]);
+    expect(toggleCategory("modpack", ["magic", "technology"], "magic")).toEqual(
+      ["technology"],
+    );
   });
 });
 
@@ -168,6 +192,29 @@ describe("withSource", () => {
       source: "curseforge",
       categories: ["magic"],
     });
+  });
+});
+
+describe("categorySearchable", () => {
+  it("follows CurseForge's categories of each kind", () => {
+    expect(categorySearchable("modpack", "optimization", "curseforge")).toBe(
+      false,
+    );
+    expect(categorySearchable("mod", "optimization", "curseforge")).toBe(true);
+    expect(categorySearchable("shader", "cartoon", "curseforge")).toBe(false);
+    expect(categorySearchable("shader", "cartoon", null)).toBe(true);
+    expect(
+      categorySearchable("resourcePack", "resolution16x", "curseforge"),
+    ).toBe(true);
+  });
+});
+
+describe("kind slugs", () => {
+  it("round-trip every kind and reject unknown ones", () => {
+    expect(kindSlug("resourcePack")).toBe("resource-packs");
+    expect(parseKindSlug("resource-packs")).toBe("resourcePack");
+    expect(parseKindSlug("datapacks")).toBe("datapack");
+    expect(parseKindSlug("modpack")).toBeNull();
   });
 });
 

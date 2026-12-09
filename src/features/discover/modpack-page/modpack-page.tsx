@@ -19,28 +19,36 @@ import { ModpackSidebar } from "@/features/discover/components/modpack-sidebar";
 import { ModpackVersions } from "@/features/discover/components/modpack-versions";
 import { useInstallModpack } from "@/features/discover/hooks/use-install-modpack";
 import {
-  useModpack,
   useModpackVersions,
+  useProject,
 } from "@/features/discover/hooks/use-modpacks";
 import { defaultVersionId } from "@/features/discover/lib/default-version";
+import { KIND_BY_VALUE } from "@/features/discover/lib/filter-options";
 import { hasInstalledModpack } from "@/features/discover/lib/installed-modpack";
 import { useInstanceList } from "@/features/new-instance/hooks/use-instance-names";
 import { uniqueName } from "@/features/new-instance/model/create-state";
 import { friendlyError, messageOf } from "@/lib/errors";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
 import type { ProjectDetails } from "@/lib/generated/ProjectDetails";
+import type { ProjectKind } from "@/lib/generated/ProjectKind";
 
 import { modpackPageStyles } from "./modpack-page.styles";
 
-/** Store page for one modpack: header, tabs on the left, sidebar on the right. */
+/**
+ * Store page for one project: header, tabs on the left, sidebar on the right.
+ * Only modpacks can be installed from here.
+ */
 export function ModpackPage({
+  kind,
   source,
   projectId,
 }: {
+  kind: ProjectKind;
   source: ModpackSource;
   projectId: string;
 }) {
-  const modpack = useModpack(source, projectId);
+  const modpack = useProject(source, kind, projectId);
+  const singular = KIND_BY_VALUE.get(kind)?.singular ?? "project";
 
   return (
     <div className={modpackPageStyles.root}>
@@ -51,17 +59,29 @@ export function ModpackPage({
       ) : modpack.isError ? (
         <EmptyState
           icon={<TriangleAlertIcon />}
-          title="Could not load this modpack"
+          title={`Could not load this ${singular}`}
           description={friendlyError(messageOf(modpack.error))}
         />
       ) : (
-        <ModpackContent modpack={modpack.data} />
+        <ModpackContent
+          modpack={modpack.data}
+          singular={singular}
+          installable={kind === "modpack"}
+        />
       )}
     </div>
   );
 }
 
-function ModpackContent({ modpack }: { modpack: ProjectDetails }) {
+function ModpackContent({
+  modpack,
+  singular,
+  installable,
+}: {
+  modpack: ProjectDetails;
+  singular: string;
+  installable: boolean;
+}) {
   const versions = useModpackVersions(modpack.source, modpack.id);
   const instanceList = useInstanceList();
   const instances = instanceList.data ?? [];
@@ -126,7 +146,7 @@ function ModpackContent({ modpack }: { modpack: ProjectDetails }) {
           versions.isPending || instanceList.isPending || install.isPending
         }
         pending={install.isPending}
-        onInstall={installLatest}
+        onInstall={installable ? installLatest : undefined}
       />
       <div className={modpackPageStyles.layout}>
         <Tabs defaultValue="description" className={modpackPageStyles.tabs}>
@@ -192,12 +212,12 @@ function ModpackContent({ modpack }: { modpack: ProjectDetails }) {
               source={modpack.source}
               projectId={modpack.id}
               installing={instanceList.isPending || install.isPending}
-              onInstall={requestInstall}
+              onInstall={installable ? requestInstall : undefined}
             />
           </TabsContent>
         </Tabs>
         <aside
-          aria-label="About this modpack"
+          aria-label={`About this ${singular}`}
           className={modpackPageStyles.aside}
         >
           <ScrollArea className={modpackPageStyles.asideScroll}>

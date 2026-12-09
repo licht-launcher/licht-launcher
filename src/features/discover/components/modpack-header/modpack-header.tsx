@@ -20,7 +20,10 @@ import { formatTimeAgo } from "@/lib/time-ago";
 
 import { modpackHeaderStyles } from "./modpack-header.styles";
 
-/** Name, stats and categories of a pack, with its install and source actions. */
+/**
+ * Name, stats and categories of a project, with its source link and, given
+ * `onInstall`, an Install button.
+ */
 export function ModpackHeader({
   modpack,
   onInstall,
@@ -28,7 +31,7 @@ export function ModpackHeader({
   pending = false,
 }: {
   modpack: ProjectDetails;
-  onInstall: () => void;
+  onInstall?: () => void;
   disabled?: boolean;
   pending?: boolean;
 }) {
@@ -94,14 +97,16 @@ export function ModpackHeader({
         </div>
       </div>
       <div className={modpackHeaderStyles.actions}>
-        <Button
-          type="button"
-          onClick={onInstall}
-          disabled={disabled || pending}
-        >
-          {pending ? <Spinner /> : <DownloadIcon aria-hidden />}
-          Install
-        </Button>
+        {onInstall && (
+          <Button
+            type="button"
+            onClick={onInstall}
+            disabled={disabled || pending}
+          >
+            {pending ? <Spinner /> : <DownloadIcon aria-hidden />}
+            Install
+          </Button>
+        )}
         {projectUrl && (
           <Button
             type="button"
