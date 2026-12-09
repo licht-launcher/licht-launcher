@@ -308,7 +308,9 @@ pub(super) fn parse_search(body: &str, kind: ProjectKind) -> Result<SourcePage> 
 }
 
 /// The project endpoint has no author name for organization-owned packs, so the
-/// author comes from the same search index the listing shows.
+/// author comes from the same search index the listing shows. A project with
+/// both mod and data pack builds also has its versions read, so its page lists
+/// only the game versions of the kind's builds.
 pub(super) async fn get_modrinth_project(
     client: &Client,
     kind: ProjectKind,
@@ -326,7 +328,39 @@ pub(super) async fn get_modrinth_project(
         .next()
         .map(|item| item.author)
         .unwrap_or_default();
-    parse_project(&project?, kind, author)
+    let project: ProjectResponse =
+        serde_json::from_str(&project?).map_err(CoreError::LoaderJson)?;
+    let narrow = ships_mods_and_data_packs(&project, kind);
+    let mut details = project_details(project, kind, author)?;
+    if narrow {
+        let versions = list_modrinth_versions(client, kind, project_id).await?;
+        details.game_versions = shipped_game_versions(details.game_versions, &versions);
+    }
+    Ok(details)
+}
+
+/// Whether a project of `kind` also ships builds of another kind, so its
+/// project-wide game versions may include some its own builds lack.
+fn ships_mods_and_data_packs(project: &ProjectResponse, kind: ProjectKind) -> bool {
+    let datapack = |loader: &String| loader == "datapack";
+    matches!(kind, ProjectKind::Mod | ProjectKind::Datapack)
+        && project.loaders.iter().any(datapack)
+        && project.loaders.iter().any(|loader| !datapack(loader))
+}
+
+/// `game_versions` narrowed to those some of `versions` ship for, in the same order.
+fn shipped_game_versions(
+    game_versions: Vec<String>,
+    versions: &[ProjectVersionItem],
+) -> Vec<String> {
+    game_versions
+        .into_iter()
+        .filter(|game_version| {
+            versions
+                .iter()
+                .any(|version| version.game_versions.contains(game_version))
+        })
+        .collect()
 }
 
 fn project_endpoint(project_id: &str) -> Result<Url> {
@@ -367,12 +401,12 @@ fn is_kind(project: &ProjectResponse, kind: ProjectKind) -> bool {
     }
 }
 
-pub(super) fn parse_project(
-    body: &str,
+/// Store page data for a project endpoint answer; fails when it is not of `kind`.
+fn project_details(
+    project: ProjectResponse,
     kind: ProjectKind,
     author: String,
 ) -> Result<ProjectDetails> {
-    let project: ProjectResponse = serde_json::from_str(body).map_err(CoreError::LoaderJson)?;
     if !is_kind(&project, kind) {
         return Err(CoreError::ModpackMeta {
             detail: "modrinth_project_kind_mismatch".into(),
@@ -642,6 +676,11 @@ mod tests {
         assert!(pairs.contains(&("limit".into(), "10".into())));
         assert!(pairs.contains(&("offset".into(), "30".into())));
         assert!(pairs.contains(&("query".into(), "cobble".into())));
+    }
+
+    fn parse_project(body: &str, kind: ProjectKind, author: String) -> Result<ProjectDetails> {
+        let project: ProjectResponse = serde_json::from_str(body).map_err(CoreError::LoaderJson)?;
+        project_details(project, kind, author)
     }
 
     fn query_value(url: &Url, key: &str) -> Option<String> {
@@ -991,6 +1030,47 @@ mod tests {
             mods.items[0].loaders,
             vec![ModpackLoader::Fabric, ModpackLoader::Forge]
         );
+    }
+
+    #[test]
+    fn a_mixed_project_lists_only_the_game_versions_its_kind_ships() {
+        let project = r#"{"id":"A","slug":"a","title":"A","description":"",
+          "project_type":"mod","loaders":["datapack","fabric"],
+          "game_versions":["1.20.1","1.21","1.21.1"]}"#;
+        let versions = r#"[
+          {"id":"pack","loaders":["datapack"],"game_versions":["1.21.1"]},
+          {"id":"jar","loaders":["fabric"],"game_versions":["1.20.1","1.21"]}
+        ]"#;
+        let shipped = |kind| {
+            let details = parse_project(project, kind, String::new()).expect("ok");
+            let versions = parse_versions(versions, kind).expect("ok");
+            shipped_game_versions(details.game_versions, &versions)
+        };
+        assert_eq!(shipped(ProjectKind::Datapack), vec!["1.21.1"]);
+        assert_eq!(shipped(ProjectKind::Mod), vec!["1.21", "1.20.1"]);
+    }
+
+    #[test]
+    fn only_a_project_with_mod_and_data_pack_builds_is_narrowed() {
+        let project = |loaders: &str| -> ProjectResponse {
+            serde_json::from_str(&format!(
+                r#"{{"id":"A","slug":"a","title":"A","description":"",
+                  "project_type":"mod","loaders":{loaders}}}"#
+            ))
+            .expect("project")
+        };
+        let mixed = project(r#"["datapack","fabric"]"#);
+        assert!(ships_mods_and_data_packs(&mixed, ProjectKind::Datapack));
+        assert!(ships_mods_and_data_packs(&mixed, ProjectKind::Mod));
+        assert!(!ships_mods_and_data_packs(&mixed, ProjectKind::Modpack));
+        assert!(!ships_mods_and_data_packs(
+            &project(r#"["datapack"]"#),
+            ProjectKind::Datapack
+        ));
+        assert!(!ships_mods_and_data_packs(
+            &project(r#"["fabric","quilt"]"#),
+            ProjectKind::Mod
+        ));
     }
 
     #[test]
