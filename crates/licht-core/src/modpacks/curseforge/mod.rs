@@ -239,10 +239,11 @@ const MAX_FILE_PAGES: u64 = 20;
 /// File pages requested at once after the first one.
 const FILE_PAGE_CONCURRENCY: usize = 4;
 
-/// Every file of a pack. The first page carries the total, so the other pages
-/// are then fetched a few at a time instead of one after another.
+/// Every file of a project, with loaders read as `kind` allows. The first page
+/// carries the total, so the other pages are then fetched a few at a time.
 pub(super) async fn list_curseforge_versions(
     client: &Client,
+    kind: ProjectKind,
     mod_id: &str,
 ) -> Result<Vec<ProjectVersionItem>> {
     let key = curseforge_api_key()?;
@@ -255,7 +256,7 @@ pub(super) async fn list_curseforge_versions(
     let (first, title) = tokio::join!(fetch_page(0), fetch_pack_title(client, key, mod_id));
     let title = title_or_none(title, mod_id);
     let title = title.as_str();
-    let first = api::parse_versions(&first?, title)?;
+    let first = api::parse_versions(&first?, title, kind)?;
     if first.total > MAX_FILE_PAGES * FILES_PAGE_SIZE {
         tracing::warn!(
             mod_id,
@@ -270,7 +271,7 @@ pub(super) async fn list_curseforge_versions(
         .await?;
     let mut versions = first.items;
     for body in others {
-        versions.extend(api::parse_versions(&body, title)?.items);
+        versions.extend(api::parse_versions(&body, title, kind)?.items);
     }
     Ok(versions)
 }
