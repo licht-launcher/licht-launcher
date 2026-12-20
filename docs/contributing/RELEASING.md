@@ -32,6 +32,7 @@ From 0.8 on, the list continues (to be defined together with the project owner).
 
 | Platform | Artifact | In-app updates |
 | -------- | -------- | -------------- |
+| Windows  | `-windows-x64-installer.exe` (installer app, current user) | Yes, through the NSIS setup it installs |
 | Windows  | `-windows-x64-setup.exe` (NSIS, current user) | Yes |
 | Windows  | `-windows-x64.msi` (WiX, all users) | No, new versions are installed by hand |
 | Windows  | `-windows-x64-portable.exe` | No, new versions are downloaded by hand |
@@ -44,6 +45,15 @@ The AppImage is the portable Linux download; the raw Linux binary is not publish
 MSI versions must be numeric (`major.minor.patch`, major and minor up to 255,
 patch up to 65535); WiX rejects pre-release suffixes such as `0.4.0-beta`. The
 release workflow checks this before the quality checks run.
+
+### Windows installer app
+
+`-windows-x64-installer.exe` is the app in `installer/`, built after the launcher
+with `LICHT_INSTALLER_PAYLOAD` pointing at that release's `-windows-x64-setup.exe`,
+which it embeds and runs silently (see [Development](DEVELOPMENT.md#installer)).
+It installs the same per-user NSIS installation, so later versions arrive through
+the NSIS entry of the updater manifest; the installer app itself is not part of
+the manifest. Keep publishing `-windows-x64-setup.exe`: the updater downloads it.
 
 ### Windows portable build
 

@@ -6,7 +6,10 @@
 integrated.** The project currently publishes Tauri updater signatures. These
 allow the updater to verify update packages and are separate from Windows
 Authenticode signatures identifying a publisher. No SignPath approval or
-certificate sponsorship is claimed for current releases.
+certificate sponsorship is claimed for current releases. No Windows artifact
+carries an Authenticode signature, including the installer app
+(`-windows-x64-installer.exe`) and the NSIS setup embedded in it, so Windows
+SmartScreen may warn before running them.
 
 ## Responsibilities
 

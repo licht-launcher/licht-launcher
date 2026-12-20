@@ -51,7 +51,7 @@ Get the latest version and its release notes from [GitHub Releases](https://gith
 
 | Your system | Choose |
 | --- | --- |
-| Windows (64-bit) | `-windows-x64-setup.exe` installer for the current user, or `-windows-x64.msi` for all users |
+| Windows (64-bit) | `-windows-x64-installer.exe` for the current user (recommended); or the plain `-windows-x64-setup.exe` installer, or `-windows-x64.msi` for all users |
 | Linux (64-bit) | `-linux-x64.AppImage`, which runs without installation |
 | Debian, Ubuntu, and compatible Linux distributions | `-linux-x64.deb` package |
 | Linux with Flatpak | `-linux-x64.flatpak` bundle, installed with `flatpak install --user <file>.flatpak` |
