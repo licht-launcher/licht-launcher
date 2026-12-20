@@ -32,6 +32,8 @@ pub enum SetupError {
     Failed(i32),
     #[error("The setup was stopped before it finished.")]
     Interrupted,
+    #[error("Close Licht Launcher, then try again.")]
+    LauncherRunning,
     #[error("Licht Launcher is not installed.")]
     NotInstalled,
     #[error("Could not open Licht Launcher: {0}")]
@@ -121,6 +123,33 @@ fn silent_command_line(directory: &Path) -> Result<String, SetupError> {
 pub fn install(payload: &[u8], directory: &Path) -> Result<(), SetupError> {
     let command_line = silent_command_line(directory)?;
     run_payload(payload, Some(&command_line), run_setup)
+}
+
+/// Refuses to go on while the installed launcher runs: NSIS's silent mode would
+/// close it without asking, cutting off its downloads.
+pub fn ensure_not_running(installation: Option<&Installation>) -> Result<(), SetupError> {
+    match installation {
+        Some(installation) if in_use(&installation.executable) => Err(SetupError::LauncherRunning),
+        _ => Ok(()),
+    }
+}
+
+/// Windows refuses write access to an executable while it runs.
+#[cfg(windows)]
+fn in_use(executable: &Path) -> bool {
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(executable)
+        .err()
+        .and_then(|error| error.raw_os_error())
+        == Some(ERROR_SHARING_VIOLATION)
+}
+
+/// Only Windows has an installed launcher to find, see `find_installation`.
+#[cfg(not(windows))]
+fn in_use(_executable: &Path) -> bool {
+    false
 }
 
 /// Shows the NSIS wizard instead, for systems where this window cannot open:
@@ -324,5 +353,33 @@ mod tests {
     #[test]
     fn cannot_open_a_launcher_that_is_not_installed() {
         assert!(matches!(launch(None), Err(SetupError::NotInstalled)));
+    }
+
+    fn installed_at(executable: &Path) -> Installation {
+        Installation {
+            version: "0.3.1".to_string(),
+            directory: executable.parent().expect("a folder").display().to_string(),
+            executable: executable.to_path_buf(),
+        }
+    }
+
+    #[test]
+    fn installs_while_the_launcher_is_closed() {
+        let closed = tempfile::NamedTempFile::new().expect("a closed executable");
+
+        assert!(ensure_not_running(None).is_ok());
+        assert!(ensure_not_running(Some(&installed_at(closed.path()))).is_ok());
+        assert!(ensure_not_running(Some(&installed_at(&absolute("missing/licht.exe")))).is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn waits_for_a_running_launcher_to_close() {
+        let running = std::env::current_exe().expect("the test executable");
+
+        assert!(matches!(
+            ensure_not_running(Some(&installed_at(&running))),
+            Err(SetupError::LauncherRunning)
+        ));
     }
 }

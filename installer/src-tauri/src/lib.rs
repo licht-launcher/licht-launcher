@@ -21,6 +21,7 @@ async fn installer_state(app: tauri::AppHandle) -> Result<InstallerState, String
 #[tauri::command]
 async fn install(directory: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
+        setup::ensure_not_running(setup::find_installation().as_ref())?;
         setup::install(setup::PAYLOAD, std::path::Path::new(&directory))
     })
     .await
