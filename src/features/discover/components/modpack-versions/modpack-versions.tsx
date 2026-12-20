@@ -8,6 +8,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { LoaderBadge } from "@/features/discover/components/loader-badge";
 import { useModpackVersions } from "@/features/discover/hooks/use-modpacks";
+import { KIND_BY_VALUE } from "@/features/discover/lib/filter-options";
 import {
   formatDownloads,
   formatUpdatedAt,
@@ -74,7 +75,7 @@ export function ModpackVersions({
         title="No versions yet"
         description={
           onInstall
-            ? "This pack has no versions to install."
+            ? `This ${KIND_BY_VALUE.get(kind)?.singular ?? "project"} has no versions to install.`
             : "No versions have been published yet."
         }
       />

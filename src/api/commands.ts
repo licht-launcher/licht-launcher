@@ -11,6 +11,7 @@ import type { SectionId } from "@/features/settings/model/sections";
 import type { AccountProfile } from "@/lib/generated/AccountProfile";
 import type { AppUpdateState } from "@/lib/generated/AppUpdateState";
 import type { BuildDiagnostics } from "@/lib/generated/BuildDiagnostics";
+import type { ContentTarget } from "@/lib/generated/ContentTarget";
 import type { DownloadJobOperation } from "@/lib/generated/DownloadJobOperation";
 import type { DownloadJobSnapshot } from "@/lib/generated/DownloadJobSnapshot";
 import type { DownloadTelemetry } from "@/lib/generated/DownloadTelemetry";
@@ -413,6 +414,14 @@ export function installInstanceContent(input: {
   versionId: string;
 }): Promise<void> {
   return invoke("install_instance_content", input);
+}
+
+/** Every instance with the newest of `versions` (newest first) that runs on it. */
+export function listContentTargets(
+  kind: ProjectKind,
+  versions: readonly ProjectVersionItem[],
+): Promise<ContentTarget[]> {
+  return invoke("list_content_targets", { kind, versions });
 }
 
 export function removeInstanceContent(

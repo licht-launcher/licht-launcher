@@ -69,7 +69,7 @@ pub async fn install_content_version(
         .await
 }
 
-fn content_kind(kind: ProjectKind) -> Result<InstanceContentKind> {
+pub(super) fn content_kind(kind: ProjectKind) -> Result<InstanceContentKind> {
     match kind {
         ProjectKind::Mod => Ok(InstanceContentKind::Mods),
         ProjectKind::ResourcePack => Ok(InstanceContentKind::ResourcePacks),
@@ -103,18 +103,26 @@ fn ensure_compatible(
     kind: ProjectKind,
     platform: &InstancePlatform,
 ) -> Result<()> {
-    if !file.game_versions.contains(&platform.game_version) {
-        return Err(CoreError::ContentIncompatible);
+    if fits(&file.game_versions, &file.loaders, kind, platform) {
+        Ok(())
+    } else {
+        Err(CoreError::ContentIncompatible)
     }
-    if kind.has_loaders()
-        && !file
-            .loaders
-            .iter()
-            .any(|loader| runs_on(*loader, platform.platform))
-    {
-        return Err(CoreError::ContentIncompatible);
-    }
-    Ok(())
+}
+
+/// Whether a build for these game versions and loaders runs on the instance. Only
+/// mods need a matching loader.
+pub(super) fn fits(
+    game_versions: &[String],
+    loaders: &[ModpackLoader],
+    kind: ProjectKind,
+    platform: &InstancePlatform,
+) -> bool {
+    game_versions.contains(&platform.game_version)
+        && (!kind.has_loaders()
+            || loaders
+                .iter()
+                .any(|loader| runs_on(*loader, platform.platform)))
 }
 
 /// Quilt also loads Fabric mods, so a Fabric build fits a Quilt instance.

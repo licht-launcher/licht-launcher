@@ -12,11 +12,13 @@ mod install;
 mod metadata;
 mod modpack;
 mod providers;
+mod targets;
 mod types;
 
 pub(crate) use files::DISABLED_SUFFIX;
 pub use files::{list_instance_content, remove_instance_content, set_instance_content_enabled};
 pub use install::{ContentVersion, install_content_version};
+pub use targets::{ContentTarget, ContentTargetStatus, list_content_targets};
 pub use types::{InstanceContentEntry, InstanceContentKind, InstanceContentUpdate};
 
 use files::instance_root;

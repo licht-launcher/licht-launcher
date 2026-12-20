@@ -72,9 +72,10 @@ pub use install::{
     install_version,
 };
 pub use instance::content::{
-    ContentVersion, InstanceContentEntry, InstanceContentKind, InstanceContentUpdate,
-    install_content_version, list_instance_content, list_instance_content_progressively,
-    list_instance_content_with_metadata, remove_instance_content, set_instance_content_enabled,
+    ContentTarget, ContentTargetStatus, ContentVersion, InstanceContentEntry, InstanceContentKind,
+    InstanceContentUpdate, install_content_version, list_content_targets, list_instance_content,
+    list_instance_content_progressively, list_instance_content_with_metadata,
+    remove_instance_content, set_instance_content_enabled,
 };
 pub use instance::icon::{ICON_FILE, download_instance_icon, icon_url_allowed};
 pub use instance::screenshots::{InstanceScreenshot, list_instance_screenshots};
@@ -102,10 +103,10 @@ pub use loaders::{
 pub use modpacks::{
     CURSEFORGE_API_KEY_ENV, CURSEFORGE_INDEX_FILE, MODPACK_INDEX_FILE, ModpackLoader,
     ModpackSource, ProjectCategory, ProjectDetails, ProjectKind, ProjectListItem,
-    ProjectSearchFilters, ProjectSearchPage, ProjectSort, ProjectVersionItem, apply_mrpack_loader,
-    available_modpack_sources, create_instance_from_modpack, curseforge_categories, get_project,
-    install_curseforge_files, install_mrpack_files, list_modpack_versions, mrpack_download_tasks,
-    refresh_linked_modpack_version, search_projects,
+    ProjectSearchFilters, ProjectSearchPage, ProjectSort, ProjectVersionItem, ProjectVersionType,
+    apply_mrpack_loader, available_modpack_sources, create_instance_from_modpack,
+    curseforge_categories, get_project, install_curseforge_files, install_mrpack_files,
+    list_modpack_versions, mrpack_download_tasks, refresh_linked_modpack_version, search_projects,
 };
 pub use natives::{NativeLibrary, create_natives_directory, extract_natives, native_libraries};
 pub use offline::{OfflineAccount, OfflineLaunch, offline_account, prepare_offline_launch};

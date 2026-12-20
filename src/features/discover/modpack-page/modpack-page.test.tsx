@@ -22,6 +22,7 @@ import {
   setupInstancesPageTests,
 } from "@/features/instances/tests/support/render-instances";
 import type { InstanceEntry } from "@/lib/generated/InstanceEntry";
+import type { ProjectVersionItem } from "@/lib/generated/ProjectVersionItem";
 
 vi.mock("sonner", async (importOriginal) => {
   const actual = await importOriginal<typeof import("sonner")>();
@@ -82,6 +83,34 @@ function mockInstalledPack(projectId = "1KVo5zza") {
     if (command === "create_instance_from_modpack") {
       return Promise.resolve(createdInstance);
     }
+    return undefined;
+  });
+}
+
+function mockModInstall() {
+  mockListLayout();
+  mockContextMenuCommands((command, args) => {
+    if (command === "get_project") return Promise.resolve(modpackDetails());
+    if (command === "list_modpack_versions") {
+      return Promise.resolve(modpackVersions());
+    }
+    if (command === "list_content_targets") {
+      const versions = (args as { versions: ProjectVersionItem[] }).versions;
+      const [newest] = versions;
+      return Promise.resolve([
+        {
+          folder: "survival",
+          name: "Survival",
+          iconPath: null,
+          status: {
+            type: "compatible",
+            versionId: newest?.id,
+            versionName: newest?.name,
+          },
+        },
+      ]);
+    }
+    if (command === "install_instance_content") return Promise.resolve();
     return undefined;
   });
 }
@@ -457,14 +486,16 @@ describe("Modpack page", () => {
     expect(invoke).not.toHaveBeenCalledWith("get_project", expect.anything());
   });
 
-  it("shows a mod's page without install actions", async () => {
+  it("shows a data pack's page without install actions", async () => {
     mockListLayout();
     mockModpack(() =>
       Promise.resolve(
-        modpackDetails({ projectUrl: "https://modrinth.com/mod/sodium" }),
+        modpackDetails({
+          projectUrl: "https://modrinth.com/datapack/terralith",
+        }),
       ),
     );
-    await renderAt("/discover/mods/modrinth/AANobbMI");
+    await renderAt("/discover/datapacks/modrinth/8oi3bsk5");
 
     await screen.findByRole("heading", {
       level: 1,
@@ -472,11 +503,11 @@ describe("Modpack page", () => {
     });
     expect(invoke).toHaveBeenCalledWith("get_project", {
       source: "modrinth",
-      kind: "mod",
-      projectId: "AANobbMI",
+      kind: "datapack",
+      projectId: "8oi3bsk5",
     });
     expect(
-      screen.getByRole("complementary", { name: "About this mod" }),
+      screen.getByRole("complementary", { name: "About this data pack" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Open on Modrinth" }),
@@ -492,12 +523,67 @@ describe("Modpack page", () => {
     expect(
       within(versions).queryByRole("button", { name: /^Install / }),
     ).not.toBeInTheDocument();
+  });
+
+  it("offers every version of a mod to the instance picker from the header", async () => {
+    mockModInstall();
+    await renderAt("/discover/mods/modrinth/AANobbMI");
+
+    await clickInstall();
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Install Fabulously Optimized",
+    });
+    expect(
+      await within(dialog).findByRole("button", {
+        name: "Install in Survival",
+      }),
+    ).toBeEnabled();
     // Only the builds that ship as a mod, not the project's data pack ones.
     expect(invoke).toHaveBeenCalledWith("list_modpack_versions", {
       source: "modrinth",
       kind: "mod",
       projectId: modpackDetails().id,
     });
+    expect(invoke).toHaveBeenCalledWith("list_content_targets", {
+      kind: "mod",
+      versions: modpackVersions(),
+    });
+  });
+
+  it("installs the version picked on the versions tab into an instance", async () => {
+    mockModInstall();
+    await renderAt("/discover/mods/modrinth/AANobbMI");
+
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Versions 2" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Install 6.4.0" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Install Fabulously Optimized",
+    });
+    fireEvent.click(
+      await within(dialog).findByRole("button", {
+        name: "Install in Survival",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("install_instance_content", {
+        folder: "survival",
+        source: "modrinth",
+        kind: "mod",
+        projectId: modpackDetails().id,
+        versionId: "v6",
+      }),
+    );
+    expect(invoke).toHaveBeenCalledWith("list_content_targets", {
+      kind: "mod",
+      versions: [modpackVersions()[1]],
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
   });
 
   it("rejects links with an unknown kind without calling the backend", async () => {

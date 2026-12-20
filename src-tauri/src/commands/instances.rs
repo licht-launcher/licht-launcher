@@ -1,10 +1,10 @@
 use std::path::Path;
 
 use licht_core::{
-    ContentVersion, DatabaseClient, InstanceContentEntry, InstanceContentKind, InstanceEntry,
-    InstanceFsEntry, InstanceScreenshot, InstanceSettings, LoaderChannel, LoaderPlatform,
-    ModpackSource, ProjectKind, remove_instance_content as remove_content,
-    set_instance_content_enabled as set_content_enabled,
+    ContentTarget, ContentVersion, DatabaseClient, InstanceContentEntry, InstanceContentKind,
+    InstanceEntry, InstanceFsEntry, InstanceScreenshot, InstanceSettings, LoaderChannel,
+    LoaderPlatform, ModpackSource, ProjectKind, ProjectVersionItem,
+    remove_instance_content as remove_content, set_instance_content_enabled as set_content_enabled,
     touch_last_opened as touch_instance_opened, update_instance,
 };
 use tauri::{AppHandle, Emitter, State};
@@ -344,6 +344,19 @@ pub async fn install_instance_content(
         version_id,
     };
     licht_core::install_content_version(&database, &client, &paths.game, &folder, &version)
+        .await
+        .map_err(failure)
+}
+
+/// Every instance with the newest of `versions` that runs on it.
+#[tauri::command]
+pub async fn list_content_targets(
+    database: State<'_, DatabaseClient>,
+    paths: State<'_, LauncherPaths>,
+    kind: ProjectKind,
+    versions: Vec<ProjectVersionItem>,
+) -> Result<Vec<ContentTarget>, String> {
+    licht_core::list_content_targets(&database, &paths.game, kind, &versions)
         .await
         .map_err(failure)
 }
