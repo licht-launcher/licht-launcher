@@ -235,7 +235,10 @@ so disabling the file does not change its row.
 
 A row describes the file at its path only while that file still has the recorded
 SHA1; readers ignore a row whose file is gone or changed. Installing again at the
-same path replaces its row. Deleting or duplicating an instance deletes or copies
+same path replaces its row. Installing another version of a project deletes the
+unchanged files of its other recorded versions in that instance and their rows, in
+the same transaction as the new row; a file under the new name is moved aside
+while the new one downloads and put back if that fails. Deleting or duplicating an instance deletes or copies
 its rows, and a content-directory move rewrites their `instances_directory`.
 Removing or toggling content leaves rows untouched. Content added before schema
 version 16, or added by hand, has no row.

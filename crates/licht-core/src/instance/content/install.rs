@@ -1,7 +1,10 @@
+use std::path::{Path, PathBuf};
+
 use reqwest::Client;
 
 use super::InstanceContentKind;
 use super::files::{DISABLED_SUFFIX, content_directory, content_file, instance_root};
+use super::sources::{InstalledCopy, installed_copies};
 use crate::modpacks::content_file::{ContentFile, place_content_file, resolve_content_file};
 use crate::path_component::path_component_safe;
 use crate::store::repositories::content_sources::ContentSource;
@@ -9,6 +12,9 @@ use crate::{
     CoreError, DatabaseClient, InstancePlatform, InstancePreparationState, LoaderPlatform,
     ModpackLoader, ModpackSource, ProjectKind, Result, SharedCache,
 };
+
+/// Appended to an outdated file while its replacement downloads.
+const REPLACED_SUFFIX: &str = ".licht-replaced";
 
 /// The store version to install into an instance.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,7 +27,8 @@ pub struct ContentVersion {
 
 /// Installs the file of a store version into the instance's mods, resource packs or
 /// shaders folder and records where it came from. The version must support the
-/// instance's Minecraft version and, for a mod, its loader.
+/// instance's Minecraft version and, for a mod, its loader. Another version of the
+/// same project installed this way is replaced, so the game never sees both.
 pub async fn install_content_version(
     database: &DatabaseClient,
     client: &Client,
@@ -46,27 +53,138 @@ pub async fn install_content_version(
         return Err(CoreError::CachePath);
     }
     let directory = content_directory(kind);
+    let relative_path = format!("{directory}/{name}");
     let destination = content_file(&root, directory, name)?;
     // The disabled copy would be listed under the same name as the new file.
     let disabled = content_file(&root, directory, &format!("{name}{DISABLED_SUFFIX}"))?;
-    if tokio::fs::try_exists(&disabled).await? {
-        return Err(CoreError::ContentFileExists { name: name.clone() });
-    }
-    tokio::fs::create_dir_all(root.join(directory)).await?;
-    let sha1 = place_content_file(&file, &destination).await?;
+    let instances = cache.instances_dir()?;
+    let outdated = outdated_copies(database, &instances, &root, folder, version).await?;
+    let replaced = outdated
+        .iter()
+        .map(|copy| copy.source.relative_path.clone())
+        .filter(|path| *path != relative_path)
+        .collect();
+    let sha1 = swap_in(&outdated, &destination, &disabled, name, async {
+        tokio::fs::create_dir_all(root.join(directory)).await?;
+        place_content_file(&file, &destination).await
+    })
+    .await?;
     database
         .record_content_source(
-            &cache.instances_dir()?,
+            &instances,
             folder,
             ContentSource {
-                relative_path: format!("{directory}/{name}"),
+                relative_path,
                 source: version.source,
                 project_id: version.project_id.clone(),
                 version_id: version.version_id.clone(),
                 sha1,
             },
+            replaced,
         )
         .await
+}
+
+/// Places the new file with `place` and then deletes the outdated copies. Outdated
+/// files under the new file's names are moved aside first and put back if placing
+/// fails, so a failed update keeps the old version.
+async fn swap_in(
+    outdated: &[InstalledCopy],
+    destination: &Path,
+    disabled: &Path,
+    name: &str,
+    place: impl Future<Output = Result<String>>,
+) -> Result<String> {
+    let aside = set_aside(outdated, destination, disabled).await?;
+    let placed = async {
+        if tokio::fs::try_exists(disabled).await? {
+            return Err(CoreError::ContentFileExists {
+                name: name.to_string(),
+            });
+        }
+        place.await
+    }
+    .await;
+    let sha1 = match placed {
+        Ok(sha1) => sha1,
+        Err(error) => {
+            restore(&aside).await;
+            return Err(error);
+        }
+    };
+    for copy in outdated {
+        let path = aside
+            .iter()
+            .find(|(original, _)| *original == copy.path)
+            .map_or(&copy.path, |(_, moved)| moved);
+        remove_if_present(path).await?;
+    }
+    Ok(sha1)
+}
+
+/// Other versions of the project still in the instance as they were installed.
+async fn outdated_copies(
+    database: &DatabaseClient,
+    instances: &Path,
+    root: &Path,
+    folder: &str,
+    version: &ContentVersion,
+) -> Result<Vec<InstalledCopy>> {
+    let rows: Vec<ContentSource> = database
+        .project_content_sources(instances, version.source, &version.project_id)
+        .await?
+        .into_iter()
+        .filter(|(owner, row)| owner == folder && row.version_id != version.version_id)
+        .map(|(_, row)| row)
+        .collect();
+    let root = root.to_path_buf();
+    tokio::task::spawn_blocking(move || installed_copies(&root, rows))
+        .await
+        .map_err(join_error)?
+}
+
+/// Moves outdated files that hold the new file's names out of the way, so a failed
+/// download can put them back.
+async fn set_aside(
+    outdated: &[InstalledCopy],
+    destination: &Path,
+    disabled: &Path,
+) -> Result<Vec<(PathBuf, PathBuf)>> {
+    let mut moved = Vec::new();
+    for copy in outdated {
+        if copy.path != destination && copy.path != disabled {
+            continue;
+        }
+        let mut aside = copy.path.clone().into_os_string();
+        aside.push(REPLACED_SUFFIX);
+        let aside = PathBuf::from(aside);
+        if let Err(error) = tokio::fs::rename(&copy.path, &aside).await {
+            restore(&moved).await;
+            return Err(error.into());
+        }
+        moved.push((copy.path.clone(), aside));
+    }
+    Ok(moved)
+}
+
+async fn restore(moved: &[(PathBuf, PathBuf)]) {
+    for (original, aside) in moved {
+        if let Err(error) = tokio::fs::rename(aside, original).await {
+            tracing::warn!(error = %error, "Could not put back a content file set aside for an update");
+        }
+    }
+}
+
+async fn remove_if_present(path: &Path) -> Result<()> {
+    match tokio::fs::remove_file(path).await {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn join_error(error: tokio::task::JoinError) -> CoreError {
+    std::io::Error::other(format!("content install worker failed: {error}")).into()
 }
 
 pub(super) fn content_kind(kind: ProjectKind) -> Result<InstanceContentKind> {
@@ -142,6 +260,7 @@ fn runs_on(loader: ModpackLoader, platform: LoaderPlatform) -> bool {
 mod tests {
     use super::*;
     use crate::modpacks::content_file::ContentHashes;
+    use licht_testkit::temp::TempDir;
 
     fn file(game_versions: &[&str], loaders: &[ModpackLoader]) -> ContentFile {
         ContentFile {
@@ -201,6 +320,138 @@ mod tests {
                 Err(CoreError::ContentIncompatible)
             ));
         }
+    }
+
+    fn copy(root: &Path, file: &str, version_id: &str) -> InstalledCopy {
+        let path = root.join("mods").join(file);
+        InstalledCopy {
+            source: ContentSource {
+                relative_path: format!("mods/{}", file.trim_end_matches(DISABLED_SUFFIX)),
+                source: ModpackSource::Modrinth,
+                project_id: "AANobbMI".into(),
+                version_id: version_id.into(),
+                sha1: "a".repeat(40),
+            },
+            path,
+        }
+    }
+
+    fn mods(root: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(root.join("mods"))
+            .expect("mods")
+            .map(|entry| {
+                entry
+                    .expect("entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn write_mod(root: &Path, file: &str, contents: &str) {
+        std::fs::create_dir_all(root.join("mods")).expect("mods");
+        std::fs::write(root.join("mods").join(file), contents).expect("mod");
+    }
+
+    #[tokio::test]
+    async fn an_update_deletes_the_old_version_under_another_name() {
+        let temp = TempDir::new("swap-in-rename");
+        let root = temp.path();
+        write_mod(root, "sodium-0.5.jar", "old");
+        let destination = root.join("mods/sodium-0.6.jar");
+        let disabled = root.join("mods/sodium-0.6.jar.disabled");
+
+        let sha1 = swap_in(
+            &[copy(root, "sodium-0.5.jar", "v1")],
+            &destination,
+            &disabled,
+            "sodium-0.6.jar",
+            async {
+                std::fs::write(&destination, "new")?;
+                Ok("b".repeat(40))
+            },
+        )
+        .await
+        .expect("swap");
+
+        assert_eq!(sha1, "b".repeat(40));
+        assert_eq!(mods(root), vec!["sodium-0.6.jar"]);
+    }
+
+    #[tokio::test]
+    async fn an_update_replaces_an_old_version_with_the_same_name_enabled_or_not() {
+        for old in ["sodium.jar", "sodium.jar.disabled"] {
+            let temp = TempDir::new("swap-in-same-name");
+            let root = temp.path();
+            write_mod(root, old, "old");
+            let destination = root.join("mods/sodium.jar");
+            let disabled = root.join("mods/sodium.jar.disabled");
+
+            swap_in(
+                &[copy(root, old, "v1")],
+                &destination,
+                &disabled,
+                "sodium.jar",
+                async {
+                    assert!(!destination.exists(), "the old file is out of the way");
+                    std::fs::write(&destination, "new")?;
+                    Ok("b".repeat(40))
+                },
+            )
+            .await
+            .expect("swap");
+
+            assert_eq!(mods(root), vec!["sodium.jar"]);
+            assert_eq!(std::fs::read_to_string(&destination).expect("new"), "new");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_update_keeps_the_old_version() {
+        let temp = TempDir::new("swap-in-failure");
+        let root = temp.path();
+        write_mod(root, "sodium.jar", "old");
+        write_mod(root, "sodium-extra.jar", "extra");
+        let destination = root.join("mods/sodium.jar");
+        let disabled = root.join("mods/sodium.jar.disabled");
+
+        let result = swap_in(
+            &[copy(root, "sodium.jar", "v1")],
+            &destination,
+            &disabled,
+            "sodium.jar",
+            async { Err(CoreError::ContentIncompatible) },
+        )
+        .await;
+
+        assert!(matches!(result, Err(CoreError::ContentIncompatible)));
+        assert_eq!(mods(root), vec!["sodium-extra.jar", "sodium.jar"]);
+        assert_eq!(std::fs::read_to_string(&destination).expect("old"), "old");
+    }
+
+    #[tokio::test]
+    async fn a_disabled_file_of_another_project_blocks_the_install() {
+        let temp = TempDir::new("swap-in-conflict");
+        let root = temp.path();
+        write_mod(root, "sodium.jar.disabled", "someone else's");
+        write_mod(root, "sodium-0.5.jar", "old");
+        let destination = root.join("mods/sodium.jar");
+        let disabled = root.join("mods/sodium.jar.disabled");
+
+        let result = swap_in(
+            &[copy(root, "sodium-0.5.jar", "v1")],
+            &destination,
+            &disabled,
+            "sodium.jar",
+            async { Ok("b".repeat(40)) },
+        )
+        .await;
+
+        assert!(matches!(result, Err(CoreError::ContentFileExists { .. })));
+        assert_eq!(mods(root), vec!["sodium-0.5.jar", "sodium.jar.disabled"]);
     }
 
     #[test]

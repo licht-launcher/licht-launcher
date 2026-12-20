@@ -46,12 +46,21 @@ function target(
 
 const targets: ContentTarget[] = [
   target("Building", { type: "incompatible" }),
+  target("Creative", {
+    type: "compatible",
+    versionId: "v7",
+    versionName: "7.0.0",
+    replaces: true,
+  }),
   target("Fresh", { type: "preparing" }),
+  target("Hardcore", { type: "installed", versionName: "7.0.0" }),
   target("Imported", { type: "platformUnknown" }),
+  target("Broken", { type: "unreadable" }),
   target("Survival", {
     type: "compatible",
     versionId: "v7",
     versionName: "7.0.0",
+    replaces: false,
   }),
 ];
 
@@ -82,20 +91,36 @@ describe("ContentInstallDialog", () => {
     const list = await screen.findByRole("list", { name: "Instances" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
+      "Creative7.0.0 · replaces the installed versionInstall",
       "Survival7.0.0Install",
       "BuildingNo compatible versionInstall",
       "FreshStill installingInstall",
+      "Hardcore7.0.0 · already installedInstall",
       "ImportedMinecraft version unknownInstall",
+      "BrokenCould not read this instanceInstall",
     ]);
-    expect(
-      screen.getByRole("button", { name: "Install in Survival" }),
-    ).toBeEnabled();
-    for (const name of ["Building", "Fresh", "Imported"]) {
+    for (const name of ["Creative", "Survival"]) {
+      expect(
+        screen.getByRole("button", { name: `Install in ${name}` }),
+      ).toBeEnabled();
+    }
+    for (const name of [
+      "Building",
+      "Fresh",
+      "Hardcore",
+      "Imported",
+      "Broken",
+    ]) {
       expect(
         screen.getByRole("button", { name: `Install in ${name}` }),
       ).toBeDisabled();
     }
-    expect(listContentTargets).toHaveBeenCalledWith("mod", modpackVersions());
+    expect(listContentTargets).toHaveBeenCalledWith({
+      source: "modrinth",
+      kind: "mod",
+      projectId: "AANobbMI",
+      versions: modpackVersions(),
+    });
   });
 
   it("names the version when only one was picked", async () => {

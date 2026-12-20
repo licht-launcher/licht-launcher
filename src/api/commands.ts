@@ -416,12 +416,17 @@ export function installInstanceContent(input: {
   return invoke("install_instance_content", input);
 }
 
-/** Every instance with the newest of `versions` (newest first) that runs on it. */
-export function listContentTargets(
-  kind: ProjectKind,
-  versions: readonly ProjectVersionItem[],
-): Promise<ContentTarget[]> {
-  return invoke("list_content_targets", { kind, versions });
+/**
+ * Every instance with the newest of `versions` (newest first) that runs on it,
+ * and whether the project is already installed there.
+ */
+export function listContentTargets(input: {
+  source: ModpackSource;
+  kind: ProjectKind;
+  projectId: string;
+  versions: readonly ProjectVersionItem[];
+}): Promise<ContentTarget[]> {
+  return invoke("list_content_targets", input);
 }
 
 export function removeInstanceContent(

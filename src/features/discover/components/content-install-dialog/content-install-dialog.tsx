@@ -24,14 +24,25 @@ import { cn } from "@/lib/utils";
 
 import { contentInstallDialogStyles } from "./content-install-dialog.styles";
 
-const UNAVAILABLE: Record<
-  Exclude<ContentTargetStatus["type"], "compatible">,
-  string
-> = {
-  preparing: "Still installing",
-  platformUnknown: "Minecraft version unknown",
-  incompatible: "No compatible version",
-};
+/** The line under an instance's name. */
+function detail(status: ContentTargetStatus): string {
+  switch (status.type) {
+    case "compatible":
+      return status.replaces
+        ? `${status.versionName} · replaces the installed version`
+        : status.versionName;
+    case "installed":
+      return `${status.versionName} · already installed`;
+    case "preparing":
+      return "Still installing";
+    case "platformUnknown":
+      return "Minecraft version unknown";
+    case "unreadable":
+      return "Could not read this instance";
+    case "incompatible":
+      return "No compatible version";
+  }
+}
 
 /** Instances that can take a version come first; the core keeps them in name order. */
 function compatibleFirst(targets: readonly ContentTarget[]): ContentTarget[] {
@@ -61,8 +72,20 @@ export function ContentInstallDialog({
   versions: readonly ProjectVersionItem[];
 }) {
   const targets = useQuery({
-    queryKey: ["content-targets", kind, versions.map((version) => version.id)],
-    queryFn: () => listContentTargets(kind, versions),
+    queryKey: [
+      "content-targets",
+      project.source,
+      kind,
+      project.id,
+      versions.map((version) => version.id),
+    ],
+    queryFn: () =>
+      listContentTargets({
+        source: project.source,
+        kind,
+        projectId: project.id,
+        versions,
+      }),
     enabled: open,
     staleTime: 0,
     retry: false,
@@ -124,9 +147,7 @@ export function ContentInstallDialog({
                       {target.name}
                     </span>
                     <span className={contentInstallDialogStyles.detail}>
-                      {compatible
-                        ? status.versionName
-                        : UNAVAILABLE[status.type]}
+                      {detail(status)}
                     </span>
                   </div>
                   <Button

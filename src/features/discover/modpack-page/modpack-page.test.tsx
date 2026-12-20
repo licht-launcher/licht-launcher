@@ -106,6 +106,7 @@ function mockModInstall() {
             type: "compatible",
             versionId: newest?.id,
             versionName: newest?.name,
+            replaces: false,
           },
         },
       ]);
@@ -546,7 +547,9 @@ describe("Modpack page", () => {
       projectId: modpackDetails().id,
     });
     expect(invoke).toHaveBeenCalledWith("list_content_targets", {
+      source: "modrinth",
       kind: "mod",
+      projectId: modpackDetails().id,
       versions: modpackVersions(),
     });
   });
@@ -578,7 +581,9 @@ describe("Modpack page", () => {
       }),
     );
     expect(invoke).toHaveBeenCalledWith("list_content_targets", {
+      source: "modrinth",
       kind: "mod",
+      projectId: modpackDetails().id,
       versions: [modpackVersions()[1]],
     });
     await waitFor(() =>

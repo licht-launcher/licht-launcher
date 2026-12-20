@@ -12,6 +12,7 @@ mod install;
 mod metadata;
 mod modpack;
 mod providers;
+mod sources;
 mod targets;
 mod types;
 

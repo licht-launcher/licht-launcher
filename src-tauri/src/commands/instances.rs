@@ -348,15 +348,20 @@ pub async fn install_instance_content(
         .map_err(failure)
 }
 
-/// Every instance with the newest of `versions` that runs on it.
+/// Every instance with the newest of `versions` that runs on it, and whether the
+/// project is already installed there.
 #[tauri::command]
 pub async fn list_content_targets(
     database: State<'_, DatabaseClient>,
     paths: State<'_, LauncherPaths>,
+    source: String,
     kind: ProjectKind,
+    project_id: String,
     versions: Vec<ProjectVersionItem>,
 ) -> Result<Vec<ContentTarget>, String> {
-    licht_core::list_content_targets(&database, &paths.game, kind, &versions)
+    let source =
+        ModpackSource::parse(&source).ok_or_else(|| "unknown modpack source".to_string())?;
+    licht_core::list_content_targets(&database, &paths.game, source, kind, &project_id, &versions)
         .await
         .map_err(failure)
 }

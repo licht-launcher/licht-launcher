@@ -362,9 +362,16 @@ describe("launcher commands", () => {
       publishedAt: null,
       downloads: 0,
     };
-    await listContentTargets("mod", [version]);
-    expect(invoke).toHaveBeenCalledWith("list_content_targets", {
+    await listContentTargets({
+      source: "modrinth",
       kind: "mod",
+      projectId: "AANobbMI",
+      versions: [version],
+    });
+    expect(invoke).toHaveBeenCalledWith("list_content_targets", {
+      source: "modrinth",
+      kind: "mod",
+      projectId: "AANobbMI",
       versions: [version],
     });
     await listModpackVersions("modrinth", "datapack", "ABC");
