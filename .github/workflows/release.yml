@@ -51,10 +51,12 @@ jobs:
           if (!msiVersion || Number(msiVersion[1]) > 255 || Number(msiVersion[2]) > 255 || Number(msiVersion[3]) > 65535) {
             throw new Error(`MSI needs a numeric version (major.minor.patch); got ${APP_VERSION}`);
           }
+          // Keep asset names ASCII so GitHub's download URLs match the updater manifest.
+          const assetCodename = APP_CODENAME.replaceAll("ü", "ue");
           appendFileSync(process.env.GITHUB_OUTPUT, [
             `version=${APP_VERSION}`,
             `codename=${APP_CODENAME}`,
-            `prefix=Licht-Launcher-${APP_VERSION}-${APP_CODENAME}`,
+            `prefix=Licht-Launcher-${APP_VERSION}-${assetCodename}`,
             "",
           ].join("\n"));
           NODE
@@ -310,6 +312,10 @@ jobs:
                 }
               }
             }' > release-assets/latest.json
+          if ! jq -e 'all(.platforms[]; .signature | length > 0)' release-assets/latest.json > /dev/null; then
+            echo "Updater manifest contains an empty signature" >&2
+            exit 1
+          fi
 
       - name: Publish release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
@@ -335,4 +341,11 @@ jobs:
 
             The Windows portable build and the AppImage run without installation.
             Install the Flatpak bundle with `flatpak install --user <file>.flatpak`; it updates through new bundles, not the in-app updater.
-          files: release-assets/*
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/*.exe
+            release-assets/*.msi
+            release-assets/*.AppImage
+            release-assets/*.deb
+            release-assets/*.flatpak
+            release-assets/latest.json
