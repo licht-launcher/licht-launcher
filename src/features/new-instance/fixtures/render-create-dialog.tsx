@@ -79,6 +79,7 @@ export function createdInstance(name: string, versionId = "1.20.1") {
     overrideJvmArguments: false,
     javaPath: null,
     lastOpenedAt: null,
+    playtimeSeconds: 0,
     iconPath: null,
     customIcon: false,
   };

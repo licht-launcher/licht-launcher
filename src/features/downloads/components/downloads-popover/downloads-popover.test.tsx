@@ -41,6 +41,7 @@ const instance: InstanceEntry = {
   overrideJvmArguments: false,
   javaPath: null,
   lastOpenedAt: null,
+  playtimeSeconds: 0,
   iconPath: "/icons/survival.png",
   customIcon: false,
 };

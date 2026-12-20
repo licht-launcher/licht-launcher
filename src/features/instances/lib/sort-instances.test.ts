@@ -27,6 +27,7 @@ function entry(
     overrideJvmArguments: false,
     javaPath: null,
     lastOpenedAt,
+    playtimeSeconds: 0,
     iconPath: null,
     customIcon: false,
   };
