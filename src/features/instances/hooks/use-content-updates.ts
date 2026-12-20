@@ -12,12 +12,17 @@ import {
 import { formatContentTitle } from "@/features/instances/lib/content-table";
 import { friendlyError, messageOf } from "@/lib/errors";
 import type { ContentUpdate } from "@/lib/generated/ContentUpdate";
+import type { InstanceContentEntry } from "@/lib/generated/InstanceContentEntry";
 
 /**
  * Newer store versions of the content installed into an instance from Discover,
  * checked when the instance's content is shown, and the action that installs them.
  */
-export function useContentUpdates(folder: string | null) {
+export function useContentUpdates(
+  folder: string | null,
+  /** The entries shown: cached updates for files no longer there are ignored. */
+  entries: readonly InstanceContentEntry[],
+) {
   const queryClient = useQueryClient();
   const updates = useQuery({
     queryKey: contentUpdatesKey(folder ?? ""),
@@ -25,13 +30,14 @@ export function useContentUpdates(folder: string | null) {
     enabled: folder !== null,
     staleTime: CONTENT_UPDATES_STALE_MS,
   });
-  const byEntry = useMemo(
-    () =>
-      new Map(
-        (updates.data ?? []).map((update) => [contentEntryKey(update), update]),
-      ),
-    [updates.data],
-  );
+  const byEntry = useMemo(() => {
+    const present = new Set(entries.map(contentEntryKey));
+    return new Map(
+      (updates.data ?? [])
+        .filter((update) => present.has(contentEntryKey(update)))
+        .map((update) => [contentEntryKey(update), update]),
+    );
+  }, [updates.data, entries]);
   const apply = useMutation({
     // One at a time: each replaces files and records them in the same instance.
     mutationFn: async (input: {
@@ -84,7 +90,7 @@ export function useContentUpdates(folder: string | null) {
   return {
     /** Each update by the entry it applies to (see `contentEntryKey`). */
     byEntry,
-    count: updates.data?.length ?? 0,
+    count: byEntry.size,
     /** True while updates install, so the other controls wait for them. */
     updating: apply.isPending,
     install: (list: readonly ContentUpdate[]) => {

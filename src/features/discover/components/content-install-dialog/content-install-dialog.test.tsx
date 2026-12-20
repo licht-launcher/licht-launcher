@@ -13,6 +13,7 @@ import {
   modpackDetails,
   modpackVersions,
 } from "@/features/discover/fixtures/modpacks";
+import { contentUpdatesKey } from "@/features/instances/lib/content-query";
 import type { ContentTarget } from "@/lib/generated/ContentTarget";
 
 import { ContentInstallDialog } from "./content-install-dialog";
@@ -80,7 +81,7 @@ function renderDialog(versions = modpackVersions()) {
       />
     </QueryClientProvider>,
   );
-  return onOpenChange;
+  return { onOpenChange, client };
 }
 
 describe("ContentInstallDialog", () => {
@@ -136,7 +137,8 @@ describe("ContentInstallDialog", () => {
   it("installs the instance's version and closes", async () => {
     listContentTargets.mockResolvedValue(targets);
     installInstanceContent.mockResolvedValue([]);
-    const onOpenChange = renderDialog();
+    const { onOpenChange, client } = renderDialog();
+    client.setQueryData(contentUpdatesKey("Survival"), []);
 
     fireEvent.click(
       await screen.findByRole("button", { name: "Install in Survival" }),
@@ -151,6 +153,10 @@ describe("ContentInstallDialog", () => {
       versionId: "v7",
     });
     expect(toast.success).toHaveBeenCalledWith("Installed Sodium in Survival.");
+    // A cached update could now point at an older version than the one installed.
+    expect(
+      client.getQueryState(contentUpdatesKey("Survival"))?.isInvalidated,
+    ).toBe(true);
   });
 
   it.each([
@@ -176,7 +182,7 @@ describe("ContentInstallDialog", () => {
     installInstanceContent.mockRejectedValue(
       "a different file named sodium.jar is already in this instance",
     );
-    const onOpenChange = renderDialog();
+    const { onOpenChange } = renderDialog();
 
     fireEvent.click(
       await screen.findByRole("button", { name: "Install in Survival" }),

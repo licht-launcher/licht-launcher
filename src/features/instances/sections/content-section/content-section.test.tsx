@@ -171,6 +171,24 @@ describe("ContentSection", () => {
       await waitFor(() => expect(listContentUpdates).toHaveBeenCalledTimes(2));
     });
 
+    it("ignores a cached update whose file is no longer listed", async () => {
+      listInstanceContent.mockResolvedValue([faithful]);
+      listContentUpdates.mockResolvedValue([sodiumUpdate, faithfulUpdate]);
+      installInstanceContent.mockResolvedValue([]);
+
+      renderContent("classic");
+
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Update all (1)" }),
+      );
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalled());
+      expect(installInstanceContent).toHaveBeenCalledTimes(1);
+      expect(installInstanceContent).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: "236821" }),
+      );
+    });
+
     it("updates everything in turn and reports the one that failed", async () => {
       listInstanceContent.mockResolvedValue([sodium, faithful]);
       listContentUpdates.mockResolvedValue([sodiumUpdate, faithfulUpdate]);

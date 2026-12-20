@@ -55,9 +55,9 @@ export function ContentSection({
 }) {
   const instanceContent = useInstanceContent(folder);
   useLinkedVersionRefresh(folder, modpack, linkedModpack);
-  const contentUpdates = useContentUpdates(folder);
   const { content, modpackEntries, extraEntries, toggle, remove } =
     instanceContent;
+  const contentUpdates = useContentUpdates(folder, extraEntries);
   const busy = instanceContent.busy || contentUpdates.updating;
   const [pendingRemoval, setPendingRemoval] =
     useState<InstanceContentEntry | null>(null);
