@@ -617,7 +617,7 @@ pub(super) fn status_error(status: u16, label: &str) -> CoreError {
     }
 }
 
-async fn post_api(client: &Client, key: &str, url: &str, body: Value) -> Result<Value> {
+pub(super) async fn post_api(client: &Client, key: &str, url: &str, body: Value) -> Result<Value> {
     let response = client
         .post(url)
         .header("x-api-key", key)
@@ -722,6 +722,51 @@ fn remote_mods_from_value(value: &Value) -> Result<Vec<RemoteMod>> {
         });
     }
     Ok(mods)
+}
+
+/// A file CurseForge recognized by its fingerprint.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FingerprintMatch {
+    pub fingerprint: u32,
+    pub mod_id: u64,
+    pub display_name: Option<String>,
+}
+
+/// The exact matches of a `POST /v1/fingerprints` answer.
+pub(super) fn fingerprint_matches(value: Value) -> Result<Vec<FingerprintMatch>> {
+    #[derive(Deserialize)]
+    struct Response {
+        data: Data,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Data {
+        #[serde(default)]
+        exact_matches: Vec<Match>,
+    }
+    #[derive(Deserialize)]
+    struct Match {
+        file: File,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct File {
+        mod_id: u64,
+        file_fingerprint: u32,
+        #[serde(default)]
+        display_name: Option<String>,
+    }
+    let response: Response = serde_json::from_value(value).map_err(CoreError::LoaderJson)?;
+    Ok(response
+        .data
+        .exact_matches
+        .into_iter()
+        .map(|found| FingerprintMatch {
+            fingerprint: found.file.file_fingerprint,
+            mod_id: found.file.mod_id,
+            display_name: found.file.display_name,
+        })
+        .collect())
 }
 
 fn data_array(value: &Value) -> Result<&Vec<Value>> {
@@ -1121,6 +1166,35 @@ mod tests {
             Some("2026-11-04T07:16:05.953Z")
         );
         assert_eq!(files[1].file_date, None);
+    }
+
+    #[test]
+    fn reads_the_mod_of_each_exact_fingerprint_match() {
+        let body = serde_json::json!({"data": {
+            "isCacheBuilt": true,
+            "exactMatches": [
+                {"id": 238222, "file": {"id": 5, "modId": 238222, "fileFingerprint": 4294967295_u32,
+                  "displayName": "JEI 15.2"}, "latestFiles": []},
+                {"id": 7, "file": {"id": 6, "modId": 7, "fileFingerprint": 12}}
+            ],
+            "exactFingerprints": [4294967295_u32, 12],
+            "unmatchedFingerprints": [99]
+        }});
+        assert_eq!(
+            fingerprint_matches(body).expect("matches"),
+            vec![
+                FingerprintMatch {
+                    fingerprint: u32::MAX,
+                    mod_id: 238222,
+                    display_name: Some("JEI 15.2".into()),
+                },
+                FingerprintMatch {
+                    fingerprint: 12,
+                    mod_id: 7,
+                    display_name: None,
+                },
+            ]
+        );
     }
 
     #[test]

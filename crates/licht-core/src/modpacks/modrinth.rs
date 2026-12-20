@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use reqwest::Client;
 use serde::Deserialize;
 use serde_json::Value;
@@ -17,6 +19,7 @@ use crate::{CoreError, Result};
 const SEARCH_URL: &str = "https://api.modrinth.com/v2/search";
 const PROJECT_URL: &str = "https://api.modrinth.com/v2/project";
 const VERSION_URL: &str = "https://api.modrinth.com/v2/version";
+const VERSION_FILES_URL: &str = "https://api.modrinth.com/v2/version_files";
 const USER_AGENT: &str = "licht-launcher/0.1.1 (https://github.com/licht-launcher/licht-launcher)";
 
 #[derive(Debug, Deserialize)]
@@ -636,6 +639,44 @@ fn required_dependencies(dependencies: Vec<VersionDependency>) -> Vec<ContentDep
         .collect()
 }
 
+/// The project of each local file Modrinth recognizes, by lowercase SHA1.
+pub(super) async fn identify_modrinth_files(
+    client: &Client,
+    sha1s: &[String],
+) -> Result<HashMap<String, String>> {
+    if sha1s.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let response = client
+        .post(VERSION_FILES_URL)
+        .header("User-Agent", USER_AGENT)
+        .json(&serde_json::json!({ "hashes": sha1s, "algorithm": "sha1" }))
+        .send()
+        .await?;
+    let status = response.status().as_u16();
+    let body = response.text().await?;
+    if !(200..300).contains(&status) {
+        return Err(CoreError::ModpackMeta {
+            detail: format!("modrinth_version_files_http_{status}"),
+        });
+    }
+    parse_file_projects(&body)
+}
+
+/// `POST /v2/version_files` answers with the version of each known hash.
+fn parse_file_projects(body: &str) -> Result<HashMap<String, String>> {
+    #[derive(Deserialize)]
+    struct Version {
+        project_id: String,
+    }
+    let versions: HashMap<String, Version> =
+        serde_json::from_str(body).map_err(CoreError::LoaderJson)?;
+    Ok(versions
+        .into_iter()
+        .map(|(sha1, version)| (sha1.to_ascii_lowercase(), version.project_id))
+        .collect())
+}
+
 /// Whether a version ships for `kind`: a project with both data pack and mod
 /// builds lists the first on its data pack page and the second on its mod page.
 fn is_kind_version(entry: &VersionEntry, kind: ProjectKind) -> bool {
@@ -843,6 +884,18 @@ mod tests {
         .expect("file");
         assert_eq!(file.file_name, "pack.zip");
         assert!(file.loaders.is_empty());
+    }
+
+    #[test]
+    fn reads_the_project_of_each_known_hash() {
+        let projects = parse_file_projects(
+            r#"{"AAAA":{"id":"v1","project_id":"P7dR8mSH","files":[]},
+                "bbbb":{"id":"v2","project_id":"AANobbMI"}}"#,
+        )
+        .expect("projects");
+        assert_eq!(projects.len(), 2);
+        assert_eq!(projects["aaaa"], "P7dR8mSH");
+        assert_eq!(projects["bbbb"], "AANobbMI");
     }
 
     #[test]
