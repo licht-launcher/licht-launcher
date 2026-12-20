@@ -12,6 +12,7 @@
       "!src/routeTree.gen.ts",
       "!src/lib/generated",
       "e2e/**/*.{ts,json}",
+      "scripts/**/*.mjs",
       "*.json",
       "*.ts",
       "src-tauri/tauri.conf.json"
