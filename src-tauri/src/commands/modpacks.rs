@@ -4,21 +4,40 @@ use licht_core::{
     install_mrpack_files, load_instance,
 };
 use tauri::{AppHandle, State};
-use tokio::sync::mpsc;
+use tokio::sync::{OnceCell, mpsc};
 
 use crate::progress::ProgressThrottle;
 
 use super::install_progress::emit_install_progress;
 use super::{LauncherPaths, failure, http_client};
 
+/// One connection pool per launcher session, limited to Discover metadata.
+#[derive(Default)]
+pub(crate) struct DiscoverClient(OnceCell<reqwest::Client>);
+
+impl DiscoverClient {
+    async fn get(&self) -> Result<&reqwest::Client, String> {
+        self.get_or_build(async { http_client() })
+            .await
+            .map_err(failure)
+    }
+
+    async fn get_or_build(
+        &self,
+        build: impl Future<Output = Result<reqwest::Client, licht_core::CoreError>>,
+    ) -> Result<&reqwest::Client, licht_core::CoreError> {
+        self.0.get_or_try_init(|| build).await
+    }
+}
+
 #[tauri::command]
 pub async fn search_projects(
+    discover: State<'_, DiscoverClient>,
     query: String,
     page: u32,
     filters: ProjectSearchFilters,
 ) -> Result<ProjectSearchPage, String> {
-    let client = http_client().map_err(failure)?;
-    licht_core::search_projects(&client, &query, page, &filters)
+    licht_core::search_projects(discover.get().await?, &query, page, &filters)
         .await
         .map_err(failure)
 }
@@ -31,20 +50,21 @@ pub fn modpack_sources() -> Vec<ModpackSource> {
 
 #[tauri::command]
 pub async fn get_project(
+    discover: State<'_, DiscoverClient>,
     source: String,
     kind: ProjectKind,
     project_id: String,
 ) -> Result<ProjectDetails, String> {
     let source =
         ModpackSource::parse(&source).ok_or_else(|| "unknown modpack source".to_string())?;
-    let client = http_client().map_err(failure)?;
-    licht_core::get_project(&client, source, kind, &project_id)
+    licht_core::get_project(discover.get().await?, source, kind, &project_id)
         .await
         .map_err(failure)
 }
 
 #[tauri::command]
 pub async fn list_modpack_versions(
+    discover: State<'_, DiscoverClient>,
     source: String,
     kind: ProjectKind,
     project_id: String,
@@ -52,10 +72,15 @@ pub async fn list_modpack_versions(
 ) -> Result<Vec<ProjectVersionItem>, String> {
     let source =
         ModpackSource::parse(&source).ok_or_else(|| "unknown modpack source".to_string())?;
-    let client = http_client().map_err(failure)?;
-    licht_core::list_modpack_versions(&client, source, kind, &project_id, project_title.as_deref())
-        .await
-        .map_err(failure)
+    licht_core::list_modpack_versions(
+        discover.get().await?,
+        source,
+        kind,
+        &project_id,
+        project_title.as_deref(),
+    )
+    .await
+    .map_err(failure)
 }
 
 /// Re-reads the installed version's name from the store for an instance that
@@ -160,4 +185,85 @@ pub async fn install_modpack_files(
         .await
         .map_err(|error| super::command_failure("install task failed", &error))?
         .map_err(failure)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn concurrent_discover_requests_share_one_client() {
+        let discover = DiscoverClient::default();
+        let builds = std::cell::Cell::new(0);
+        let request = || {
+            discover.get_or_build(async {
+                builds.set(builds.get() + 1);
+                // Let the other requests arrive before the first build completes.
+                tokio::task::yield_now().await;
+                http_client()
+            })
+        };
+        tokio::try_join!(request(), request(), request()).expect("shared client");
+        assert_eq!(builds.get(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_failed_discover_client_build_can_be_retried() {
+        let discover = DiscoverClient::default();
+        let failed = discover
+            .get_or_build(async { Err(std::io::Error::other("offline").into()) })
+            .await;
+        assert!(matches!(failed, Err(licht_core::CoreError::Io(_))));
+        discover.get().await.expect("retry");
+    }
+
+    #[tokio::test]
+    async fn discover_reuses_the_connection_for_consecutive_requests() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let address = listener.local_addr().expect("local address");
+        let server = async {
+            let (socket, _) = listener.accept().await.expect("accept");
+            // A new connection cannot succeed once the listener is closed.
+            drop(listener);
+            let mut stream = BufReader::new(socket);
+            for _ in 0..2 {
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    assert_ne!(stream.read_line(&mut line).await.expect("header"), 0);
+                    if line == "\r\n" {
+                        break;
+                    }
+                }
+                stream
+                    .get_mut()
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                    .await
+                    .expect("response");
+            }
+        };
+        let requests = async {
+            let discover = DiscoverClient::default();
+            discover
+                .get_or_build(async { Ok(reqwest::Client::builder().no_proxy().build()?) })
+                .await
+                .expect("local client");
+            for path in ["search", "project"] {
+                let client = discover.get().await.expect("client");
+                let response = client
+                    .get(format!("http://{address}/{path}"))
+                    .send()
+                    .await
+                    .expect("request");
+                assert_eq!(response.text().await.expect("body"), "ok");
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            tokio::join!(server, requests);
+        })
+        .await
+        .expect("both requests should finish on the same connection");
+    }
 }
