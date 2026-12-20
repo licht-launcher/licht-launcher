@@ -11,6 +11,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -20,12 +21,28 @@ import {
 import type { ModpackOrigin } from "@/features/instances/lib/modpack-content";
 import { ContentSection } from "@/features/instances/sections/content-section";
 import { mockVirtualListLayout } from "@/features/instances/tests/support/virtual-list-layout";
+import type { ContentUpdate } from "@/lib/generated/ContentUpdate";
 import type { InstanceContentEntry } from "@/lib/generated/InstanceContentEntry";
 
-const listInstanceContent = vi.hoisted(() => vi.fn());
+const { listInstanceContent, listContentUpdates, installInstanceContent } =
+  vi.hoisted(() => ({
+    listInstanceContent: vi.fn(),
+    listContentUpdates: vi.fn(),
+    installInstanceContent: vi.fn(),
+  }));
+
+vi.mock("sonner", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("sonner")>();
+  return {
+    ...actual,
+    toast: { ...actual.toast, error: vi.fn(), success: vi.fn() },
+  };
+});
 
 vi.mock("@/api/commands", () => ({
   listInstanceContent,
+  listContentUpdates,
+  installInstanceContent,
   removeInstanceContent: vi.fn(),
   setInstanceContentEnabled: vi.fn(),
   getProject: vi.fn(),
@@ -60,10 +77,156 @@ describe("ContentSection", () => {
   let restoreLayout: () => void = () => {};
   beforeEach(() => {
     listInstanceContent.mockReset();
+    listContentUpdates.mockReset();
+    listContentUpdates.mockResolvedValue([]);
+    installInstanceContent.mockReset();
+    vi.mocked(toast.success).mockClear();
+    vi.mocked(toast.error).mockClear();
     restoreLayout = mockVirtualListLayout();
   });
 
   afterEach(() => restoreLayout());
+
+  describe("updates", () => {
+    const sodium: InstanceContentEntry = {
+      name: "sodium.jar",
+      kind: "mods",
+      enabled: true,
+      size: 1024,
+      title: "Sodium",
+      version: "0.6.5",
+      iconUrl: null,
+      fromModpack: false,
+    };
+    const faithful: InstanceContentEntry = {
+      name: "faithful.zip",
+      kind: "resourcePacks",
+      enabled: false,
+      size: 2048,
+      title: "Faithful",
+      version: "1.0",
+      iconUrl: null,
+      fromModpack: false,
+    };
+    const sodiumUpdate: ContentUpdate = {
+      name: "sodium.jar",
+      kind: "mods",
+      source: "modrinth",
+      projectKind: "mod",
+      projectId: "AANobbMI",
+      versionId: "v066",
+      versionName: "0.6.6",
+    };
+    const faithfulUpdate: ContentUpdate = {
+      name: "faithful.zip",
+      kind: "resourcePacks",
+      source: "curseforge",
+      projectKind: "resourcePack",
+      projectId: "236821",
+      versionId: "5101366",
+      versionName: "1.1",
+    };
+
+    it("offers nothing when no update is found", async () => {
+      listInstanceContent.mockResolvedValue([sodium]);
+
+      renderContent("classic");
+
+      expect(await screen.findByText("Sodium")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(listContentUpdates).toHaveBeenCalledWith("classic"),
+      );
+      expect(
+        screen.queryByRole("button", { name: /^Update/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("shows the newer version and installs it from the row", async () => {
+      listInstanceContent.mockResolvedValue([sodium, faithful]);
+      listContentUpdates.mockResolvedValue([sodiumUpdate]);
+      installInstanceContent.mockResolvedValue([]);
+
+      renderContent("classic");
+
+      expect(
+        await screen.findByText("0.6.5 · 0.6.6 available · sodium.jar"),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /^Update Faithful/ }),
+      ).not.toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Update Sodium to 0.6.6" }),
+      );
+
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith("Updated Sodium."),
+      );
+      expect(installInstanceContent).toHaveBeenCalledWith({
+        folder: "classic",
+        source: "modrinth",
+        kind: "mod",
+        projectId: "AANobbMI",
+        versionId: "v066",
+      });
+      await waitFor(() => expect(listContentUpdates).toHaveBeenCalledTimes(2));
+    });
+
+    it("ignores a cached update whose file is no longer listed", async () => {
+      listInstanceContent.mockResolvedValue([faithful]);
+      listContentUpdates.mockResolvedValue([sodiumUpdate, faithfulUpdate]);
+      installInstanceContent.mockResolvedValue([]);
+
+      renderContent("classic");
+
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Update all (1)" }),
+      );
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalled());
+      expect(installInstanceContent).toHaveBeenCalledTimes(1);
+      expect(installInstanceContent).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: "236821" }),
+      );
+    });
+
+    it("updates everything in turn and reports the one that failed", async () => {
+      listInstanceContent.mockResolvedValue([sodium, faithful]);
+      listContentUpdates.mockResolvedValue([sodiumUpdate, faithfulUpdate]);
+      installInstanceContent.mockImplementation(
+        ({ projectId }: { projectId: string }) =>
+          projectId === "236821"
+            ? Promise.reject("faithful.zip could not be downloaded")
+            : Promise.resolve([]),
+      );
+
+      renderContent("classic");
+
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Update all (2)" }),
+      );
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          "faithful.zip could not be downloaded",
+        ),
+      );
+      expect(toast.success).toHaveBeenCalledWith("Updated Sodium.");
+      expect(installInstanceContent).toHaveBeenCalledTimes(2);
+    });
+
+    it("asks the stores again on refresh", async () => {
+      listInstanceContent.mockResolvedValue([sodium]);
+
+      renderContent("classic");
+
+      await waitFor(() => expect(listContentUpdates).toHaveBeenCalledTimes(1));
+      const refresh = screen.getByRole("button", { name: "Refresh content" });
+      await waitFor(() => expect(refresh).toBeEnabled());
+      fireEvent.click(refresh);
+
+      await waitFor(() => expect(listContentUpdates).toHaveBeenCalledTimes(2));
+    });
+  });
 
   it("asks to select an instance when none is selected", () => {
     renderContent(null);

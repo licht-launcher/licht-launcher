@@ -73,6 +73,7 @@ function defaultCommandResponse(command: string): Promise<unknown> {
     case "storage_summary":
       return Promise.resolve(storageSummary);
     case "list_instance_content":
+    case "list_content_updates":
     case "list_download_jobs":
     case "list_microsoft_accounts":
       return Promise.resolve([]);
