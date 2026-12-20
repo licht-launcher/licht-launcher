@@ -6,9 +6,10 @@ use reqwest::Client;
 
 use super::install::{ContentVersion, fits};
 use crate::modpacks::content_file::{ContentDependency, ContentFile, resolve_content_file};
+use crate::modpacks::list_game_versions;
 use crate::{
     CoreError, InstancePlatform, LoaderPlatform, ModpackSource, ProjectKind, ProjectVersionItem,
-    ProjectVersionType, Result, get_project, list_modpack_versions,
+    ProjectVersionType, Result, get_project,
 };
 
 /// Quilted Fabric API and Fabric API on each store. On Quilt the first provides
@@ -48,6 +49,8 @@ pub(super) trait DependencySource {
 pub(super) struct StoreDependencies<'a> {
     pub client: &'a Client,
     pub source: ModpackSource,
+    /// The instance's Minecraft version, to narrow the version lists.
+    pub game_version: &'a str,
 }
 
 impl DependencySource for StoreDependencies<'_> {
@@ -63,7 +66,14 @@ impl DependencySource for StoreDependencies<'_> {
     }
 
     async fn versions(&self, project_id: &str) -> Result<Vec<ProjectVersionItem>> {
-        list_modpack_versions(self.client, self.source, ProjectKind::Mod, project_id).await
+        list_game_versions(
+            self.client,
+            self.source,
+            ProjectKind::Mod,
+            project_id,
+            self.game_version,
+        )
+        .await
     }
 
     async fn name(&self, project_id: &str) -> Result<String> {

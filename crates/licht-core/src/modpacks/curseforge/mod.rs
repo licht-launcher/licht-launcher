@@ -246,18 +246,23 @@ const MAX_FILE_PAGES: u64 = 20;
 /// File pages requested at once after the first one.
 const FILE_PAGE_CONCURRENCY: usize = 4;
 
-/// Every file of a project, with loaders read as `kind` allows. The first page
-/// carries the total, so the other pages are then fetched a few at a time.
+/// Every file of a project, with loaders read as `kind` allows; only those for
+/// `game_version` when one is given. The first page carries the total, so the
+/// other pages are then fetched a few at a time.
 pub(super) async fn list_curseforge_versions(
     client: &Client,
     kind: ProjectKind,
     mod_id: &str,
+    game_version: Option<&str>,
 ) -> Result<Vec<ProjectVersionItem>> {
     let key = curseforge_api_key()?;
     let key = key.as_str();
     let mod_id = parse_mod_id(mod_id)?;
+    let filter = game_version_filter(game_version);
+    let filter = filter.as_str();
     let fetch_page = move |index: u64| async move {
-        let url = format!("{MOD_URL}/{mod_id}/files?index={index}&pageSize={FILES_PAGE_SIZE}");
+        let url =
+            format!("{MOD_URL}/{mod_id}/files?index={index}&pageSize={FILES_PAGE_SIZE}{filter}");
         api::get_api(client, key, &url, "curseforge_files").await
     };
     let (first, title) = tokio::join!(fetch_page(0), fetch_pack_title(client, key, mod_id));
@@ -281,6 +286,14 @@ pub(super) async fn list_curseforge_versions(
         versions.extend(api::parse_versions(&body, title, kind)?.items);
     }
     Ok(versions)
+}
+
+/// The `gameVersion` query parameter, or nothing.
+fn game_version_filter(game_version: Option<&str>) -> String {
+    game_version.map_or_else(String::new, |version| {
+        let encoded: String = url::form_urlencoded::byte_serialize(version.as_bytes()).collect();
+        format!("&gameVersion={encoded}")
+    })
 }
 
 /// Start indexes of the file pages after the first, up to `MAX_FILE_PAGES`.
@@ -762,6 +775,16 @@ mod tests {
         assert_eq!(title, "");
         assert_eq!(version_label("Homestead 2.0.1", &title), "Homestead 2.0.1");
         assert_eq!(title_or_none(Ok("Homestead".into()), 1), "Homestead");
+    }
+
+    #[test]
+    fn narrows_the_file_list_to_an_encoded_game_version() {
+        assert_eq!(game_version_filter(None), "");
+        assert_eq!(game_version_filter(Some("1.20.1")), "&gameVersion=1.20.1");
+        assert_eq!(
+            game_version_filter(Some("1.21 Snapshot&x")),
+            "&gameVersion=1.21+Snapshot%26x"
+        );
     }
 
     #[test]

@@ -11,9 +11,10 @@ use super::InstanceContentKind;
 use super::files::instance_root;
 use super::install::{fits, ready_platform};
 use super::sources::{InstalledCopy, installed_copies};
+use crate::modpacks::list_game_versions;
 use crate::{
     CoreError, DatabaseClient, InstancePlatform, ModpackSource, ProjectKind, ProjectVersionItem,
-    ProjectVersionType, Result, SharedCache, list_modpack_versions,
+    ProjectVersionType, Result, SharedCache,
 };
 
 /// Version lists requested at once.
@@ -60,9 +61,10 @@ pub async fn list_content_updates(
         .map_err(|error| {
             std::io::Error::other(format!("content update worker failed: {error}"))
         })??;
+    let game_version = platform.game_version.as_str();
     Ok(
         updates_for(copies, &platform, |source, kind, project_id| async move {
-            list_modpack_versions(client, source, kind, &project_id).await
+            list_game_versions(client, source, kind, &project_id, game_version).await
         })
         .await,
     )

@@ -243,7 +243,8 @@ too; nothing is recorded for them. Checking for updates reads the same rows:
 only files still unchanged are checked, against their recorded version id.
 Installing another version of a project deletes the
 unchanged files of its other recorded versions in that instance and their rows, in
-the same transaction as the new row; a file under the new name is moved aside
+the same transaction as the new row; when every replaced file was disabled, the new
+one is placed disabled too; a file under the new name is moved aside
 while the new one downloads and put back if that fails. Deleting or duplicating an instance deletes or copies
 its rows, and a content-directory move rewrites their `instances_directory`.
 Removing or toggling content leaves rows untouched. Content added before schema

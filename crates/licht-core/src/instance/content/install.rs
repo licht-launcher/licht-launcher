@@ -66,6 +66,7 @@ pub async fn install_content_version(
         let store = StoreDependencies {
             client,
             source: version.source,
+            game_version: &platform.game_version,
         };
         resolve_dependencies(
             &store,
@@ -173,9 +174,14 @@ async fn place_version(
         .map(|copy| copy.source.relative_path.clone())
         .filter(|path| *path != relative_path)
         .collect();
+    let keep_disabled = all_disabled(&outdated);
     let sha1 = swap_in(&outdated, &destination, &disabled, name, async {
         tokio::fs::create_dir_all(root.join(directory)).await?;
-        place_content_file(file, &destination).await
+        let sha1 = place_content_file(file, &destination).await?;
+        if keep_disabled {
+            disable_placed(&destination, &disabled).await?;
+        }
+        Ok(sha1)
     })
     .await?;
     target
@@ -193,6 +199,26 @@ async fn place_version(
             replaced,
         )
         .await
+}
+
+/// Whether every copy being replaced is disabled: the user turned the project off,
+/// so its new version stays off too.
+fn all_disabled(outdated: &[InstalledCopy]) -> bool {
+    !outdated.is_empty()
+        && outdated.iter().all(|copy| {
+            copy.path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().ends_with(DISABLED_SUFFIX))
+        })
+}
+
+/// Moves a file just placed to its disabled name, removing it if that fails.
+async fn disable_placed(destination: &Path, disabled: &Path) -> Result<()> {
+    if let Err(error) = tokio::fs::rename(destination, disabled).await {
+        remove_if_present(destination).await?;
+        return Err(error.into());
+    }
+    Ok(())
 }
 
 /// Places the new file with `place` and then deletes the outdated copies. Outdated
@@ -537,6 +563,33 @@ mod tests {
                 unrecorded: vec![root.join("mods/edited.jar"), root.join("mods/jei.jar")],
             }
         );
+    }
+
+    #[test]
+    fn a_project_stays_disabled_only_when_every_replaced_copy_is() {
+        let root = Path::new("instance");
+        let disabled = copy(root, "sodium-0.5.jar.disabled", "v1");
+        let enabled = copy(root, "sodium-0.4.jar", "v0");
+
+        assert!(all_disabled(std::slice::from_ref(&disabled)));
+        assert!(!all_disabled(&[disabled, enabled]));
+        assert!(!all_disabled(&[]));
+    }
+
+    #[tokio::test]
+    async fn a_placed_file_moves_to_its_disabled_name() {
+        let temp = TempDir::new("disable-placed");
+        let root = temp.path();
+        write_mod(root, "sodium.jar", "new");
+
+        disable_placed(
+            &root.join("mods/sodium.jar"),
+            &root.join("mods/sodium.jar.disabled"),
+        )
+        .await
+        .expect("disable");
+
+        assert_eq!(mods(root), vec!["sodium.jar.disabled"]);
     }
 
     #[tokio::test]
