@@ -23,6 +23,34 @@ describe("installAction", () => {
     ).toBe("Update");
   });
 
+  it("compares versions by number, not as text", () => {
+    expect(
+      installAction({
+        ...state,
+        version: "0.10.0",
+        installed: { version: "0.9.2", directory: state.defaultDirectory },
+      }),
+    ).toBe("Update");
+  });
+
+  it("says so when the installed launcher is newer", () => {
+    expect(
+      installAction({
+        ...state,
+        installed: { version: "0.5.0", directory: state.defaultDirectory },
+      }),
+    ).toBe("Downgrade");
+  });
+
+  it("updates over a version it cannot read", () => {
+    expect(
+      installAction({
+        ...state,
+        installed: { version: "unknown", directory: state.defaultDirectory },
+      }),
+    ).toBe("Update");
+  });
+
   it("reinstalls the same version", () => {
     expect(
       installAction({
