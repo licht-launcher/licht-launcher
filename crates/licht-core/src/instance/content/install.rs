@@ -307,7 +307,7 @@ pub(super) fn content_kind(kind: ProjectKind) -> Result<InstanceContentKind> {
 }
 
 /// The Minecraft version and loader of an instance that finished installing.
-async fn ready_platform(
+pub(super) async fn ready_platform(
     database: &DatabaseClient,
     cache: &SharedCache,
     root: &std::path::Path,

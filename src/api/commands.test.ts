@@ -44,6 +44,7 @@ import {
   javaInstallationStatus,
   launchVersion,
   listContentTargets,
+  listContentUpdates,
   listDownloadJobs,
   listInstanceContent,
   listInstanceEntries,
@@ -373,6 +374,10 @@ describe("launcher commands", () => {
       kind: "mod",
       projectId: "AANobbMI",
       versions: [version],
+    });
+    await listContentUpdates("Survival");
+    expect(invoke).toHaveBeenCalledWith("list_content_updates", {
+      folder: "Survival",
     });
     await listModpackVersions("modrinth", "datapack", "ABC");
     expect(invoke).toHaveBeenCalledWith("list_modpack_versions", {

@@ -12,6 +12,7 @@ import type { AccountProfile } from "@/lib/generated/AccountProfile";
 import type { AppUpdateState } from "@/lib/generated/AppUpdateState";
 import type { BuildDiagnostics } from "@/lib/generated/BuildDiagnostics";
 import type { ContentTarget } from "@/lib/generated/ContentTarget";
+import type { ContentUpdate } from "@/lib/generated/ContentUpdate";
 import type { DownloadJobOperation } from "@/lib/generated/DownloadJobOperation";
 import type { DownloadJobSnapshot } from "@/lib/generated/DownloadJobSnapshot";
 import type { DownloadTelemetry } from "@/lib/generated/DownloadTelemetry";
@@ -427,6 +428,14 @@ export function listContentTargets(input: {
   versions: readonly ProjectVersionItem[];
 }): Promise<ContentTarget[]> {
   return invoke("list_content_targets", input);
+}
+
+/**
+ * Newer store versions of the files installed into the instance from Discover,
+ * no less stable than the installed ones.
+ */
+export function listContentUpdates(folder: string): Promise<ContentUpdate[]> {
+  return invoke("list_content_updates", { folder });
 }
 
 export function removeInstanceContent(
