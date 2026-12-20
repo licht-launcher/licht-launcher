@@ -171,6 +171,42 @@ describe("SetupScreen", () => {
     });
   });
 
+  it("goes back to the options after a failure", async () => {
+    commands.getInstallerState.mockResolvedValue(fresh);
+    commands.installLauncher
+      .mockRejectedValueOnce("Choose a full folder path.")
+      .mockResolvedValueOnce(undefined);
+
+    renderScreen();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Customize installation" }),
+    );
+    fireEvent.change(screen.getByLabelText("Install folder"), {
+      target: { value: "Games" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Install" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Change options" }),
+    );
+
+    expect(screen.getByLabelText("Install folder")).toHaveValue("Games");
+    fireEvent.change(screen.getByLabelText("Install folder"), {
+      target: { value: "D:\\Games\\Licht" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Install" }));
+
+    await screen.findByRole("region", { name: "Installed" });
+    expect(commands.installLauncher).toHaveBeenLastCalledWith({
+      directory: "D:\\Games\\Licht",
+      shortcuts: true,
+    });
+  });
+
   it("closes the installer once it is done", async () => {
     commands.getInstallerState.mockResolvedValue(fresh);
     commands.installLauncher.mockResolvedValue(undefined);
