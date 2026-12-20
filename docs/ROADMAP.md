@@ -23,14 +23,14 @@ Closed phases are kept only in the status table below; their history lives in gi
 | 6. Instances                   | ✅ closed                                                                  |
 | 7. Microsoft login             | ✅ done · Milestone 2 reached                                              |
 | 8. Mod loaders                 | ✅ done                                                                    |
-| 9. Mods and modpacks           | 🟡 9.2 pending                                                             |
+| 9. Mods and modpacks           | ✅ done · content install and updates await manual validation             |
 | 10. Polish and distribution    | 🟡 10.1 (partial) and 10.6 pending                                         |
 
 ## Open items
 
 - **Phase 2:** manual validation on Windows and Linux of the resumable engine, persistent jobs and managed installs (in review). A dedicated download-history page remains planned.
 - **Milestone 1:** Linux launch was not re-checked. `${auth_session}` stays literal on 1.5.2.
-- **9.2:** a mod, resource pack or shader can be installed from Discover into a compatible instance, with a mod's required dependencies. The core lists newer versions of that content; showing and applying them in the instance's content list remains.
+- **9.2:** manual validation of installing mods, resource packs and shaders from Discover, their dependencies, and their updates against the real stores.
 - **10.1:** validate the first MSI and Flatpak release builds; Flathub submission.
 - **10.6:** performance review (startup time, idle RAM, download throughput).
 - **Milestone 3:** public v1.0.
@@ -40,11 +40,11 @@ Closed phases are kept only in the status table below; their history lives in gi
 ## Phase 9. Mods and modpacks
 
 - [x] **9.1** [Modrinth](integrations/MODRINTH.md) API client: search modpacks and list versions (mod install UI still open).
-- [ ] **9.2** Install/update/remove mods on an instance, with hash verification and dependency resolution.
+- [x] **9.2** Install/update/remove mods on an instance, with hash verification and dependency resolution.
   - Content listing, enable/disable, and removal are available.
   - Discover installs a chosen version of a mod, resource pack or shader into an instance picked from the compatible ones, with hash verification, and records its store origin.
   - A mod's required dependencies from the same store are installed with it, unless the instance already has them: recorded by the launcher, or a mod jar the store recognizes by hash.
-  - `list_content_updates` finds, for each unchanged file installed from Discover, the newest version that runs on the instance and is at least as stable as the installed one (release, then beta, then alpha). The content list does not show them yet.
+  - Opening an instance's content checks each unchanged file installed from Discover for the newest version that runs on the instance and is at least as stable as the installed one (release, then beta, then alpha), at most every 30 minutes or on refresh. Rows show the newer version with an Update button, and Update all installs them one after another; a disabled file stays disabled.
 - [x] **9.3** Import `.mrpack` modpacks.
 - [x] **9.4** [CurseForge](integrations/CURSEFORGE.md) modpack search/import via `LICHT_CURSEFORGE_API_KEY`. Terms documented; no key in the repo.
 

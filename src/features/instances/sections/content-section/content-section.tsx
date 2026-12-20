@@ -12,6 +12,7 @@ import {
 import { ContentToolbar } from "@/features/instances/components/content/content-toolbar";
 import { ModpackContentCard } from "@/features/instances/components/content/modpack-content-card";
 import { ModpackContentDialog } from "@/features/instances/components/content/modpack-content-dialog";
+import { useContentUpdates } from "@/features/instances/hooks/use-content-updates";
 import { useContentVirtualizer } from "@/features/instances/hooks/use-content-virtualizer";
 import { useInstanceContent } from "@/features/instances/hooks/use-instance-content";
 import { useLinkedVersionRefresh } from "@/features/instances/hooks/use-linked-version-refresh";
@@ -54,8 +55,10 @@ export function ContentSection({
 }) {
   const instanceContent = useInstanceContent(folder);
   useLinkedVersionRefresh(folder, modpack, linkedModpack);
-  const { content, modpackEntries, extraEntries, busy, toggle, remove } =
+  const contentUpdates = useContentUpdates(folder);
+  const { content, modpackEntries, extraEntries, toggle, remove } =
     instanceContent;
+  const busy = instanceContent.busy || contentUpdates.updating;
   const [pendingRemoval, setPendingRemoval] =
     useState<InstanceContentEntry | null>(null);
   const [sortKey, setSortKey] = useState<ContentSortKey>("name");
@@ -131,7 +134,16 @@ export function ContentSection({
               filter={filter}
               onFilterChange={onFilterChange}
               refreshing={instanceContent.refreshing}
-              onRefresh={instanceContent.refresh}
+              onRefresh={() => {
+                instanceContent.refresh();
+                contentUpdates.recheck();
+              }}
+              updates={{
+                count: contentUpdates.count,
+                updating: contentUpdates.updating,
+                onUpdateAll: () =>
+                  contentUpdates.install([...contentUpdates.byEntry.values()]),
+              }}
             />
           </div>
         )}
@@ -179,6 +191,8 @@ export function ContentSection({
                     disabled: busy,
                     onToggle: toggle,
                     onRemove: setPendingRemoval,
+                    updates: contentUpdates.byEntry,
+                    onUpdate: (update) => contentUpdates.install([update]),
                   }}
                 />
               </>

@@ -5,6 +5,19 @@ import type { InstanceContentEntry } from "@/lib/generated/InstanceContentEntry"
 /** Coming back to the app rereads the content folders at most this often. */
 export const FOCUS_RELOAD_INTERVAL_MS = 15_000;
 
+/** The stores are asked for newer versions of an instance's content at most this often. */
+export const CONTENT_UPDATES_STALE_MS = 30 * 60_000;
+
+/** The query key of the newer versions of an instance's content. */
+export function contentUpdatesKey(folder: string) {
+  return ["instance-content-updates", folder] as const;
+}
+
+/** Matches a content entry with its update: both use the file's enabled name. */
+export function contentEntryKey(entry: { kind: string; name: string }) {
+  return `${entry.kind}:${entry.name}`;
+}
+
 /** The query key of an instance's content list. */
 export function instanceContentKey(folder: string) {
   return ["instance-content", folder] as const;

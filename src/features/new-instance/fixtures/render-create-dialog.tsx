@@ -112,6 +112,7 @@ export function mockCreateCommands(
       case "list_download_jobs":
       case "list_microsoft_accounts":
       case "list_instance_content":
+      case "list_content_updates":
         return [];
       case "get_last_played_folder":
       case "active_microsoft_account":

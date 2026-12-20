@@ -6,7 +6,7 @@ import type { ContentFilter } from "@/features/instances/lib/content-table";
 
 import { contentToolbarStyles as styles } from "./content-toolbar.styles";
 
-/** Search, kind filter and refresh for an instance's content list. */
+/** Search, kind filter, refresh and update-all for an instance's content list. */
 export function ContentToolbar({
   search,
   onSearchChange,
@@ -14,6 +14,7 @@ export function ContentToolbar({
   onFilterChange,
   refreshing,
   onRefresh,
+  updates,
 }: {
   search: string;
   onSearchChange: (search: string) => void;
@@ -21,6 +22,8 @@ export function ContentToolbar({
   onFilterChange: (filter: ContentFilter) => void;
   refreshing: boolean;
   onRefresh: () => void;
+  /** Omitted where content is not updated here. */
+  updates?: { count: number; updating: boolean; onUpdateAll: () => void };
 }) {
   return (
     <>
@@ -33,6 +36,16 @@ export function ContentToolbar({
         onChange={(event) => onSearchChange(event.target.value)}
       />
       <ContentFilterSelect value={filter} onValueChange={onFilterChange} />
+      {updates && updates.count > 0 ? (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={updates.updating}
+          onClick={updates.onUpdateAll}
+        >
+          {updates.updating ? "Updating…" : `Update all (${updates.count})`}
+        </Button>
+      ) : null}
       <Button
         type="button"
         variant="outline"
