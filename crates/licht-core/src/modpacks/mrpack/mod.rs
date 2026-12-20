@@ -25,5 +25,6 @@ const PROTECTED_ROOT_NAMES: [&str; 4] = [
     super::CURSEFORGE_INDEX_FILE,
 ];
 pub(crate) use import::import_mrpack_into;
+pub(crate) use index::MRPACK_DOWNLOAD_HOSTS;
 pub(crate) use install::mrpack_download_client;
 pub(crate) use loader::apply_mrpack_loader_with_context;

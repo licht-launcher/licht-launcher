@@ -135,13 +135,19 @@ pub async fn duplicate_instance(
         return Err(error);
     }
     let entry = entry_from(&destination, new_folder, instance);
-    if let Err(error) = database
-        .duplicate_modpack(instances_dir, folder, &entry.folder)
-        .await
-    {
+    let rows = async {
+        database
+            .duplicate_modpack(instances_dir, folder, &entry.folder)
+            .await?;
+        database
+            .duplicate_content_sources(instances_dir, folder, &entry.folder)
+            .await
+    }
+    .await;
+    if let Err(error) = rows {
         let destination = instances_dir.join(&entry.folder);
         if let Err(cleanup) = tokio::fs::remove_dir_all(destination).await {
-            return Err(std::io::Error::other(format!("Could not duplicate modpack index: {error}; could not remove incomplete copy: {cleanup}")).into());
+            return Err(std::io::Error::other(format!("Could not duplicate instance records: {error}; could not remove incomplete copy: {cleanup}")).into());
         }
         database
             .delete_instance_profile(&instances_dir.join(&entry.folder))

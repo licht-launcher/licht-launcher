@@ -16,7 +16,7 @@ use crate::{CoreError, Result};
 /// pack archive with the caller's client, and that import never writes
 /// [`super::MODPACK_INDEX_FILE`], so CurseForge CDN hosts are not added. A
 /// `forgecdn.net` URL inside an `.mrpack` is refused.
-pub(super) const MRPACK_DOWNLOAD_HOSTS: &[&str] = &["cdn.modrinth.com"];
+pub(crate) const MRPACK_DOWNLOAD_HOSTS: &[&str] = &["cdn.modrinth.com"];
 
 pub(super) struct PackFile {
     pub task: DownloadTask,

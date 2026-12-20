@@ -103,6 +103,12 @@ impl InstanceRepository {
     ) -> Result<()> {
         let mut transaction = connection.begin_with("BEGIN IMMEDIATE").await?;
         super::modpacks::ModpackRepository::delete(&mut transaction, directory, folder).await?;
+        super::content_sources::ContentSourceRepository::delete(
+            &mut transaction,
+            directory,
+            folder,
+        )
+        .await?;
         sqlx::query(
             "DELETE FROM instances WHERE instances_directory = ?1 AND instance_folder = ?2",
         )

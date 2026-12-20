@@ -1,9 +1,10 @@
 use std::path::Path;
 
 use licht_core::{
-    DatabaseClient, InstanceContentEntry, InstanceContentKind, InstanceEntry, InstanceFsEntry,
-    InstanceScreenshot, InstanceSettings, LoaderChannel, LoaderPlatform,
-    remove_instance_content as remove_content, set_instance_content_enabled as set_content_enabled,
+    ContentVersion, DatabaseClient, InstanceContentEntry, InstanceContentKind, InstanceEntry,
+    InstanceFsEntry, InstanceScreenshot, InstanceSettings, LoaderChannel, LoaderPlatform,
+    ModpackSource, ProjectKind, remove_instance_content as remove_content,
+    set_instance_content_enabled as set_content_enabled,
     touch_last_opened as touch_instance_opened, update_instance,
 };
 use tauri::{AppHandle, Emitter, State};
@@ -320,6 +321,31 @@ pub fn remove_instance_content(
     enabled: bool,
 ) -> Result<(), String> {
     remove_content(&paths.game, &folder, kind, &name, enabled).map_err(failure)
+}
+
+/// Installs the file of a store version into the instance and records its origin.
+#[tauri::command]
+pub async fn install_instance_content(
+    database: State<'_, DatabaseClient>,
+    paths: State<'_, LauncherPaths>,
+    folder: String,
+    source: String,
+    kind: ProjectKind,
+    project_id: String,
+    version_id: String,
+) -> Result<(), String> {
+    let source =
+        ModpackSource::parse(&source).ok_or_else(|| "unknown modpack source".to_string())?;
+    let client = http_client().map_err(failure)?;
+    let version = ContentVersion {
+        source,
+        kind,
+        project_id,
+        version_id,
+    };
+    licht_core::install_content_version(&database, &client, &paths.game, &folder, &version)
+        .await
+        .map_err(failure)
 }
 
 #[tauri::command]

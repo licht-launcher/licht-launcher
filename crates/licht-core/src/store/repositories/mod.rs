@@ -1,4 +1,5 @@
 pub(crate) mod content_fingerprints;
+pub(crate) mod content_sources;
 pub(crate) mod download_artifacts;
 pub(crate) mod download_checkpoints;
 pub(crate) mod download_jobs;

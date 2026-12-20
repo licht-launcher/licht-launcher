@@ -30,7 +30,7 @@ Closed phases are kept only in the status table below; their history lives in gi
 
 - **Phase 2:** manual validation on Windows and Linux of the resumable engine, persistent jobs and managed installs (in review). A dedicated download-history page remains planned.
 - **Milestone 1:** Linux launch was not re-checked. `${auth_session}` stays literal on 1.5.2.
-- **9.2:** install, update and dependency resolution for mods (listing, enable/disable and removal already exist).
+- **9.2:** the core and command to install a chosen version of a mod, resource pack or shader exist; the Discover install dialog, dependency resolution and updates remain.
 - **10.1:** validate the first MSI and Flatpak release builds; Flathub submission.
 - **10.6:** performance review (startup time, idle RAM, download throughput).
 - **Milestone 3:** public v1.0.
@@ -41,7 +41,8 @@ Closed phases are kept only in the status table below; their history lives in gi
 
 - [x] **9.1** [Modrinth](integrations/MODRINTH.md) API client: search modpacks and list versions (mod install UI still open).
 - [ ] **9.2** Install/update/remove mods on an instance, with hash verification and dependency resolution.
-  - Content listing, enable/disable, and removal are available. Mod installation, updates, and dependency resolution remain pending.
+  - Content listing, enable/disable, and removal are available.
+  - The core installs a chosen version of a mod, resource pack or shader with hash verification and records its store origin. The Discover install UI, updates, and dependency resolution remain pending.
 - [x] **9.3** Import `.mrpack` modpacks.
 - [x] **9.4** [CurseForge](integrations/CURSEFORGE.md) modpack search/import via `LICHT_CURSEFORGE_API_KEY`. Terms documented; no key in the repo.
 

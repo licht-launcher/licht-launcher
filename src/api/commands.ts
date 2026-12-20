@@ -404,6 +404,17 @@ export function setInstanceContentEnabled(
   });
 }
 
+/** Installs a store version's file into the instance and records where it came from. */
+export function installInstanceContent(input: {
+  folder: string;
+  source: ModpackSource;
+  kind: ProjectKind;
+  projectId: string;
+  versionId: string;
+}): Promise<void> {
+  return invoke("install_instance_content", input);
+}
+
 export function removeInstanceContent(
   folder: string,
   kind: InstanceContentKind,

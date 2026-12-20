@@ -342,6 +342,7 @@ mod tests {
             sha1: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
             md5: None,
             download_url: Some(url.to_string()),
+            game_versions: Vec::new(),
         }
     }
 }

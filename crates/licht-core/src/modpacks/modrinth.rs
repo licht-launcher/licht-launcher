@@ -3,7 +3,10 @@ use serde::Deserialize;
 use serde_json::Value;
 use url::Url;
 
+use crate::modpacks::content_file::{ContentFile, ContentHashes, hex_hash};
 use crate::modpacks::description::markdown_to_safe_html;
+use crate::modpacks::mrpack::MRPACK_DOWNLOAD_HOSTS;
+use crate::modpacks::secure_download::download_url_allowed;
 use crate::modpacks::types::{
     ModpackLoader, ModpackSource, ProjectCategory, ProjectDetails, ProjectImage, ProjectKind,
     ProjectLicense, ProjectLinks, ProjectListItem, ProjectSearchFilters, ProjectSort,
@@ -13,6 +16,7 @@ use crate::{CoreError, Result};
 
 const SEARCH_URL: &str = "https://api.modrinth.com/v2/search";
 const PROJECT_URL: &str = "https://api.modrinth.com/v2/project";
+const VERSION_URL: &str = "https://api.modrinth.com/v2/version";
 const USER_AGENT: &str = "licht-launcher/0.1.1 (https://github.com/licht-launcher/licht-launcher)";
 
 #[derive(Debug, Deserialize)]
@@ -510,6 +514,90 @@ pub(super) async fn list_modrinth_versions(
     parse_versions(&body, kind)
 }
 
+#[derive(Debug, Deserialize)]
+struct VersionDetails {
+    project_id: String,
+    #[serde(default)]
+    game_versions: Vec<String>,
+    #[serde(default)]
+    loaders: Vec<String>,
+    #[serde(default)]
+    files: Vec<VersionFile>,
+}
+
+#[derive(Debug, Deserialize)]
+struct VersionFile {
+    url: String,
+    filename: String,
+    #[serde(default)]
+    primary: bool,
+    #[serde(default)]
+    hashes: VersionHashes,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct VersionHashes {
+    sha1: Option<String>,
+    sha512: Option<String>,
+}
+
+/// The file version `version_id` of `project_id` installs.
+pub(super) async fn get_modrinth_content_file(
+    client: &Client,
+    kind: ProjectKind,
+    project_id: &str,
+    version_id: &str,
+) -> Result<ContentFile> {
+    let invalid = || CoreError::ModpackMeta {
+        detail: "modrinth_version_id".into(),
+    };
+    if version_id.trim().is_empty() {
+        return Err(invalid());
+    }
+    let mut url = Url::parse(VERSION_URL).map_err(|_| invalid())?;
+    url.path_segments_mut()
+        .map_err(|_| invalid())?
+        .push(version_id);
+    let body = fetch_text(client, url, "modrinth_version").await?;
+    parse_content_file(&body, kind, project_id)
+}
+
+/// The primary file of a version (the first when none is marked primary). The
+/// version must belong to `project_id` and its file must come from the Modrinth CDN.
+pub(super) fn parse_content_file(
+    body: &str,
+    kind: ProjectKind,
+    project_id: &str,
+) -> Result<ContentFile> {
+    let version: VersionDetails = serde_json::from_str(body).map_err(CoreError::LoaderJson)?;
+    if version.project_id != project_id {
+        return Err(CoreError::ContentVersionMismatch);
+    }
+    let loaders = loaders_from_slugs(kind, &version.loaders);
+    let file = match version.files.iter().position(|file| file.primary) {
+        Some(index) => version.files.into_iter().nth(index),
+        None => version.files.into_iter().next(),
+    }
+    .ok_or(CoreError::ModpackMeta {
+        detail: "modrinth_version_has_no_file".into(),
+    })?;
+    if !download_url_allowed(&file.url, MRPACK_DOWNLOAD_HOSTS) {
+        return Err(CoreError::ModrinthDownloadHost);
+    }
+    let missing = || CoreError::ModpackMeta {
+        detail: "modrinth_hash_missing".into(),
+    };
+    let sha1 = hex_hash(file.hashes.sha1.as_deref(), 40, "modrinth")?.ok_or_else(missing)?;
+    let sha512 = hex_hash(file.hashes.sha512.as_deref(), 128, "modrinth")?.ok_or_else(missing)?;
+    Ok(ContentFile {
+        file_name: file.filename,
+        url: file.url,
+        hashes: ContentHashes::Modrinth { sha1, sha512 },
+        game_versions: version.game_versions,
+        loaders,
+    })
+}
+
 /// Whether a version ships for `kind`: a project with both data pack and mod
 /// builds lists the first on its data pack page and the second on its mod page.
 fn is_kind_version(entry: &VersionEntry, kind: ProjectKind) -> bool {
@@ -645,6 +733,129 @@ pub(super) async fn download_modrinth_mrpack_to(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn version_body(project_id: &str, files: &str) -> String {
+        format!(
+            r#"{{"id":"v1","project_id":"{project_id}","game_versions":["1.20.1"],
+                "loaders":["fabric","quilt"],"files":{files}}}"#
+        )
+    }
+
+    fn version_file(name: &str, primary: bool, url: &str) -> String {
+        format!(
+            r#"{{"url":"{url}","filename":"{name}","primary":{primary},
+                "hashes":{{"sha1":"{}","sha512":"{}"}}}}"#,
+            "A".repeat(40),
+            "b".repeat(128)
+        )
+    }
+
+    #[test]
+    fn reads_the_primary_file_of_a_version_with_both_hashes() {
+        let files = format!(
+            "[{},{}]",
+            version_file(
+                "sodium-sources.jar",
+                false,
+                "https://cdn.modrinth.com/data/a/s.jar"
+            ),
+            version_file(
+                "sodium.jar",
+                true,
+                "https://cdn.modrinth.com/data/a/sodium.jar"
+            )
+        );
+        let file = parse_content_file(
+            &version_body("AANobbMI", &files),
+            ProjectKind::Mod,
+            "AANobbMI",
+        )
+        .expect("file");
+        assert_eq!(file.file_name, "sodium.jar");
+        assert_eq!(file.url, "https://cdn.modrinth.com/data/a/sodium.jar");
+        assert_eq!(
+            file.hashes,
+            ContentHashes::Modrinth {
+                sha1: "a".repeat(40),
+                sha512: "b".repeat(128)
+            }
+        );
+        assert_eq!(file.game_versions, vec!["1.20.1".to_string()]);
+        assert_eq!(
+            file.loaders,
+            vec![ModpackLoader::Fabric, ModpackLoader::Quilt]
+        );
+    }
+
+    #[test]
+    fn uses_the_first_file_when_none_is_primary_and_drops_loaders_of_packs() {
+        let files = format!(
+            "[{}]",
+            version_file(
+                "pack.zip",
+                false,
+                "https://cdn.modrinth.com/data/a/pack.zip"
+            )
+        );
+        let file = parse_content_file(
+            &version_body("pack", &files),
+            ProjectKind::ResourcePack,
+            "pack",
+        )
+        .expect("file");
+        assert_eq!(file.file_name, "pack.zip");
+        assert!(file.loaders.is_empty());
+    }
+
+    #[test]
+    fn refuses_a_version_of_another_project() {
+        let files = format!(
+            "[{}]",
+            version_file("a.jar", true, "https://cdn.modrinth.com/data/a/a.jar")
+        );
+        assert!(matches!(
+            parse_content_file(&version_body("other", &files), ProjectKind::Mod, "AANobbMI"),
+            Err(CoreError::ContentVersionMismatch)
+        ));
+    }
+
+    #[test]
+    fn refuses_a_file_outside_the_modrinth_cdn() {
+        for url in [
+            "https://github.com/owner/repo/releases/a.jar",
+            "http://cdn.modrinth.com/data/a/a.jar",
+            "https://cdn.modrinth.com.evil.example/a.jar",
+        ] {
+            let files = format!("[{}]", version_file("a.jar", true, url));
+            assert!(
+                matches!(
+                    parse_content_file(&version_body("p", &files), ProjectKind::Mod, "p"),
+                    Err(CoreError::ModrinthDownloadHost)
+                ),
+                "{url} must be refused"
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_a_version_without_files_or_without_both_hashes() {
+        let no_files = parse_content_file(&version_body("p", "[]"), ProjectKind::Mod, "p");
+        assert!(
+            matches!(no_files, Err(CoreError::ModpackMeta { detail }) if detail == "modrinth_version_has_no_file")
+        );
+        let no_sha512 = version_body(
+            "p",
+            &format!(
+                r#"[{{"url":"https://cdn.modrinth.com/data/a/a.jar","filename":"a.jar","primary":true,
+                    "hashes":{{"sha1":"{}"}}}}]"#,
+                "a".repeat(40)
+            ),
+        );
+        let missing = parse_content_file(&no_sha512, ProjectKind::Mod, "p");
+        assert!(
+            matches!(missing, Err(CoreError::ModpackMeta { detail }) if detail == "modrinth_hash_missing")
+        );
+    }
 
     #[test]
     fn parses_modrinth_search_hits() {

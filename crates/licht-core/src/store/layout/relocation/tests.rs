@@ -145,6 +145,13 @@ async fn changing_directory_moves_content_after_restart_and_keeps_the_profile() 
         .execute(&mut connection)
         .await
         .expect("override file");
+    sqlx::query("INSERT INTO instance_content_sources VALUES (?1, ?2, 'mods/sodium.jar', 'modrinth', 'AANobbMI', 'v1', ?3)")
+        .bind(instances.to_str().expect("instances path"))
+        .bind(&registered.folder)
+        .bind("a".repeat(40))
+        .execute(&mut connection)
+        .await
+        .expect("content source");
     use sqlx::Connection;
     connection.close().await.expect("close");
     let mut settings = crate::settings::load_settings_at(&home)
@@ -290,6 +297,15 @@ async fn changing_directory_moves_content_after_restart_and_keeps_the_profile() 
             .expect("CurseForge scope");
     assert_eq!(
         std::path::PathBuf::from(curseforge_directory),
+        target.instances_dir().expect("instances")
+    );
+    let source_directory: String =
+        sqlx::query_scalar("SELECT instances_directory FROM instance_content_sources")
+            .fetch_one(&mut connection)
+            .await
+            .expect("content source scope");
+    assert_eq!(
+        std::path::PathBuf::from(source_directory),
         target.instances_dir().expect("instances")
     );
     let foreign_key_errors = sqlx::query("PRAGMA foreign_key_check")

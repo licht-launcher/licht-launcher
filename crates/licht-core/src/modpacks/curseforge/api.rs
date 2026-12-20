@@ -197,6 +197,8 @@ pub(super) struct RemoteFile {
     pub(super) md5: Option<String>,
     /// `None` when `downloadUrl` is null or empty: the author disabled distribution.
     pub(super) download_url: Option<String>,
+    /// Minecraft versions and loader names together, as in `gameVersions`.
+    pub(super) game_versions: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -478,6 +480,26 @@ pub(super) fn parse_mod_title(body: &str) -> Result<String> {
 
 /// One page of a project's files; `releaseType` 1/2/3 is release/beta/alpha.
 /// Loaders are read only for a `kind` the loader filter applies to.
+/// Splits a file's `gameVersions`, which mixes Minecraft versions with loader names,
+/// into the two. Loaders are kept only for kinds that have them.
+pub(super) fn split_game_versions(
+    entries: &[String],
+    kind: ProjectKind,
+) -> (Vec<String>, Vec<ModpackLoader>) {
+    let mut loaders = Vec::new();
+    let mut game_versions = Vec::new();
+    for entry in entries {
+        if let Some(loader) = loader_from_name(entry) {
+            if kind.has_loaders() {
+                push_unique(&mut loaders, loader);
+            }
+        } else if entry.starts_with(|ch: char| ch.is_ascii_digit()) {
+            push_unique(&mut game_versions, entry.clone());
+        }
+    }
+    (game_versions, loaders)
+}
+
 pub(super) fn parse_versions(body: &str, pack_title: &str, kind: ProjectKind) -> Result<FilesPage> {
     let parsed: FilesResponse = serde_json::from_str(body).map_err(CoreError::LoaderJson)?;
     let total = parsed
@@ -488,17 +510,7 @@ pub(super) fn parse_versions(body: &str, pack_title: &str, kind: ProjectKind) ->
         .data
         .into_iter()
         .map(|file| {
-            let mut loaders = Vec::new();
-            let mut game_versions = Vec::new();
-            for entry in &file.game_versions {
-                if let Some(loader) = loader_from_name(entry) {
-                    if kind.has_loaders() {
-                        push_unique(&mut loaders, loader);
-                    }
-                } else if entry.starts_with(|ch: char| ch.is_ascii_digit()) {
-                    push_unique(&mut game_versions, entry.clone());
-                }
-            }
+            let (game_versions, loaders) = split_game_versions(&file.game_versions, kind);
             ProjectVersionItem {
                 id: file.id.to_string(),
                 name: if file.display_name.trim().is_empty() {
@@ -653,6 +665,17 @@ fn remote_files_from_value(value: &Value) -> Result<Vec<RemoteFile>> {
             sha1,
             md5,
             download_url: download_url_of(item)?,
+            game_versions: item
+                .get("gameVersions")
+                .and_then(Value::as_array)
+                .map(|entries| {
+                    entries
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default(),
         });
     }
     Ok(files)

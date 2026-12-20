@@ -108,7 +108,8 @@ moving it.
 ## Persistence
 
 The profile's `licht.db` stores instance profiles, last-played metadata, download
-jobs, artifact associations, recovery state, and remembered account UUIDs. Tokens
+jobs, artifact associations, recovery state, remembered account UUIDs, and the store
+origin of content installed into instances. Tokens
 remain in the OS keyring; see [Microsoft authentication](../integrations/MICROSOFT.md).
 
 ### Database service
@@ -222,6 +223,22 @@ write the other's file. A `licht-modpack.json` also waits while a
 A file that another run already removed counts as removed. An invalid file fails the
 job and is kept. If the file cannot
 be removed, the import is undone and the job fails, so rows and file never coexist.
+
+### Installed content origins
+
+Installing a store version into an instance (a mod, resource pack or shader)
+records where its file came from in `instance_content_sources`, keyed by
+`(instances_directory, instance_folder, relative_path)`. Each row holds the store
+(`modrinth` or `curseforge`), the project and version ids, and the SHA1 of the
+installed file. `relative_path` uses the file's enabled name (`mods/sodium.jar`),
+so disabling the file does not change its row.
+
+A row describes the file at its path only while that file still has the recorded
+SHA1; readers ignore a row whose file is gone or changed. Installing again at the
+same path replaces its row. Deleting or duplicating an instance deletes or copies
+its rows, and a content-directory move rewrites their `instances_directory`.
+Removing or toggling content leaves rows untouched. Content added before schema
+version 16, or added by hand, has no row.
 
 ## Verification
 
