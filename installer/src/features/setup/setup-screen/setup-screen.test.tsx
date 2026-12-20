@@ -179,7 +179,7 @@ describe("SetupScreen", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Install" }));
     const installed = await screen.findByRole("region", { name: "Installed" });
-    fireEvent.click(within(installed).getByRole("button", { name: "Close" }));
+    fireEvent.click(within(installed).getByRole("button", { name: "Finish" }));
 
     await waitFor(() => expect(windowApi.closeWindow).toHaveBeenCalled());
   });

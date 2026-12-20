@@ -13,7 +13,7 @@ export function WindowBar() {
   return (
     <header className={styles.root}>
       <span data-tauri-drag-region className={styles.title}>
-        Licht Launcher Setup
+        Licht Launcher
       </span>
       <div data-tauri-drag-region aria-hidden className={styles.drag} />
       {failed ? (

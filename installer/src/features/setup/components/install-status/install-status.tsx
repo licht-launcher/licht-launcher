@@ -55,7 +55,7 @@ export function InstallStatus(status: Status) {
             size="lg"
             onClick={status.onClose}
           >
-            Close
+            Finish
           </Button>
         </div>
         {status.launchError ? (
