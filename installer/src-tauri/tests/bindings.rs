@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use licht_installer::{Installation, InstallerState};
+use licht_installer::{Installation, InstallerState, LegalDocument};
 use ts_rs::TS;
 
 /// Set by `pnpm bindings`: write the export into `installer/src/lib/generated`
@@ -43,6 +43,7 @@ fn the_committed_bindings_match_ts_rs() {
     let config = ts_rs::Config::new().with_out_dir(&actual);
     InstallerState::export_all(&config).expect("installer state");
     Installation::export_all(&config).expect("installation");
+    LegalDocument::export_all(&config).expect("legal document");
 
     let expected = generated_dir();
     let expected_names = file_names(&expected);

@@ -2,5 +2,11 @@
   "identifier": "default",
   "description": "The installer window can call the installer commands and listen for its steps.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "dialog:allow-open"
+  ]
 }

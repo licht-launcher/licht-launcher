@@ -107,19 +107,21 @@ fn unquote(value: &str) -> String {
         .to_string()
 }
 
-/// The setup's command line for a silent install into `directory`. NSIS reads
-/// everything after `/D=` as the folder, so it must come last and stay unquoted.
-fn silent_command_line(directory: &Path) -> Result<String, SetupError> {
+/// The setup's command line for a silent install into `directory`. `/NS` skips
+/// the Start menu and desktop shortcuts. NSIS reads everything after `/D=` as the
+/// folder, so it must come last and stay unquoted.
+fn silent_command_line(directory: &Path, shortcuts: bool) -> Result<String, SetupError> {
     let directory = directory.to_str().ok_or(SetupError::InvalidDirectory)?;
     if !Path::new(directory).is_absolute() || directory.contains('"') {
         return Err(SetupError::InvalidDirectory);
     }
-    Ok(format!("/S /D={directory}"))
+    let no_shortcuts = if shortcuts { "" } else { " /NS" };
+    Ok(format!("/S{no_shortcuts} /D={directory}"))
 }
 
 /// Installs into `directory` without showing the NSIS wizard.
-pub fn install(payload: &[u8], directory: &Path) -> Result<(), SetupError> {
-    let command_line = silent_command_line(directory)?;
+pub fn install(payload: &[u8], directory: &Path, shortcuts: bool) -> Result<(), SetupError> {
+    let command_line = silent_command_line(directory, shortcuts)?;
     run_payload(payload, Some(&command_line), run_setup)
 }
 
@@ -245,19 +247,29 @@ mod tests {
         let directory = absolute("My Games/Licht Launcher");
 
         assert_eq!(
-            silent_command_line(&directory).expect("a command line"),
+            silent_command_line(&directory, true).expect("a command line"),
             format!("/S /D={}", directory.display())
+        );
+    }
+
+    #[test]
+    fn skips_the_shortcuts_when_asked() {
+        let directory = absolute("Licht Launcher");
+
+        assert_eq!(
+            silent_command_line(&directory, false).expect("a command line"),
+            format!("/S /NS /D={}", directory.display())
         );
     }
 
     #[test]
     fn refuses_a_relative_or_quoted_folder() {
         assert!(matches!(
-            silent_command_line(Path::new("Licht Launcher")),
+            silent_command_line(Path::new("Licht Launcher"), true),
             Err(SetupError::InvalidDirectory)
         ));
         assert!(matches!(
-            silent_command_line(&absolute("Licht \"Launcher\"")),
+            silent_command_line(&absolute("Licht \"Launcher\""), true),
             Err(SetupError::InvalidDirectory)
         ));
     }
