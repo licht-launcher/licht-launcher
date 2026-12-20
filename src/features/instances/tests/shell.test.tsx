@@ -25,7 +25,7 @@ describe("Launcher shell", () => {
     fireEvent.click(
       within(
         screen.getByRole("contentinfo", { name: "Download status" }),
-      ).getByRole("button", { name: "Early Release 0.3.1 · Rose" }),
+      ).getByRole("button", { name: "Early Release 0.4.0 · Immergrün" }),
     );
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("open_settings_window", {

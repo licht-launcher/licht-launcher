@@ -19,7 +19,8 @@ From 0.8 on, the list continues (to be defined together with the project owner).
 ## Where the codename appears
 
 - GitHub Release title.
-- Installer file name (e.g. `Licht-Launcher-0.1.0-Lilie`).
+- Download filenames and updater URLs use ASCII so GitHub keeps the same names
+  (e.g. `Licht-Launcher-0.4.0-Immergruen` for Immergrün).
 - "About" screen, next to the version.
 
 ## Rules
@@ -85,7 +86,12 @@ picks the entry matching how the launcher was installed. The .deb update runs
 https://github.com/licht-launcher/licht-launcher/releases/latest/download/latest.json
 ```
 
-Updater signatures verify update packages. They are separate from Windows
+The workflow reads each package's `.sig` file and embeds its contents in the
+corresponding `signature` field in `latest.json`. The updater verifies each
+download using that field. The standalone `.sig` files stay in the build
+artifacts and are omitted from the public release.
+
+Updater signatures are separate from Windows
 publisher signing; status and responsibilities live in the
 [code signing policy](CODE_SIGNING.md).
 

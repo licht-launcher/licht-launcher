@@ -152,7 +152,7 @@ describe("SettingsSidebar", () => {
       "sr-only",
     );
     expect(screen.queryByText("Licht Launcher")).not.toBeInTheDocument();
-    expect(screen.queryByText("0.3.1 · Rose")).not.toBeInTheDocument();
+    expect(screen.queryByText("0.4.0 · Immergrün")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "GitHub repository" }),
     ).not.toBeInTheDocument();
