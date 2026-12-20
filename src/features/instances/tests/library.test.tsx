@@ -330,6 +330,38 @@ describe("Instance library", () => {
     expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
   });
 
+  it("shows the total playtime once the game closes", async () => {
+    let playtimeSeconds = 0;
+    let closeGame: () => void = () => {};
+    mockContextMenuCommands((command) => {
+      if (command === "list_instances") {
+        return Promise.resolve([{ ...classicInstance, playtimeSeconds }]);
+      }
+      if (command === "launch") {
+        return new Promise((resolve) => {
+          closeGame = () => {
+            playtimeSeconds = 2 * 3600 + 5 * 60;
+            resolve({ code: 0 });
+          };
+        });
+      }
+    });
+    await renderAt("/");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Play" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("launch", {
+        folder: "classic",
+        username: expect.any(String),
+      }),
+    );
+    expect(screen.queryByText("2 hours 5 minutes")).not.toBeInTheDocument();
+
+    await act(async () => closeGame());
+
+    expect(await screen.findByText("2 hours 5 minutes")).toBeVisible();
+  });
+
   it("reports a failed instance query", async () => {
     mockContextMenuCommands((command) => {
       if (command === "list_instances")

@@ -28,6 +28,7 @@ fn entry(folder: &str, name: &str, version: Option<&str>) -> InstanceEntry {
         override_jvm_arguments: false,
         java_path: None,
         last_opened_at: None,
+        playtime_seconds: 0,
         icon_path: None,
         custom_icon: false,
     }

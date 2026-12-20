@@ -647,6 +647,7 @@ async fn database(root: &Path) -> licht_core::DatabaseService {
     .expect("database")
 }
 
+mod playtime;
 mod preparation;
 mod sqlite;
 

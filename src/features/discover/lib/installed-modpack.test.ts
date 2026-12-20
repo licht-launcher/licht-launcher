@@ -20,6 +20,7 @@ const instance: InstanceEntry = {
   overrideJvmArguments: false,
   javaPath: null,
   lastOpenedAt: null,
+  playtimeSeconds: 0,
   iconPath: null,
   customIcon: false,
 };

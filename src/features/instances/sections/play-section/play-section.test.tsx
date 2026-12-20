@@ -22,6 +22,7 @@ const instance: InstanceEntry = {
   overrideJvmArguments: false,
   javaPath: null,
   lastOpenedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+  playtimeSeconds: 0,
   iconPath: null,
   customIcon: false,
 };
@@ -154,6 +155,48 @@ describe("PlaySection", () => {
     fireEvent.blur(screen.getByRole("button", { name: /Vanilla/ }));
     fireEvent.focus(screen.getByRole("button", { name: /minutes ago/ }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Last played");
+  });
+
+  it("shows the total playtime with its tooltip", async () => {
+    render(
+      <PlaySection
+        instance={{ ...instance, playtimeSeconds: 3 * 3600 + 12 * 60 }}
+        busy={false}
+        playDisabled={false}
+        phase="idle"
+        installing={false}
+        progress={null}
+        onPlay={vi.fn()}
+        onStop={vi.fn()}
+        onConfigure={vi.fn()}
+      />,
+    );
+
+    fireEvent.focus(screen.getByRole("button", { name: "3 hours 12 minutes" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Playtime");
+  });
+
+  it("leaves out the playtime of an instance that was never played", () => {
+    render(
+      <PlaySection
+        instance={instance}
+        busy={false}
+        playDisabled={false}
+        phase="idle"
+        installing={false}
+        progress={null}
+        onPlay={vi.fn()}
+        onStop={vi.fn()}
+        onConfigure={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: /minutes ago/ })).toBeVisible();
+    expect(
+      screen.queryByText(
+        /^(Less than a minute|\d+ (hours?|minutes?)( \d+ minutes?)?)$/,
+      ),
+    ).not.toBeInTheDocument();
   });
 
   it("places install progress below the title row", () => {

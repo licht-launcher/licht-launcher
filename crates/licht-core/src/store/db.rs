@@ -10,7 +10,7 @@ use super::repositories::metadata::MetadataRepository;
 use crate::{CoreError, Result, SharedCache};
 
 const DB_FILE: &str = "licht.db";
-const SCHEMA_VERSION: u32 = 16;
+const SCHEMA_VERSION: u32 = 17;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 // The database actor keeps one connection; the rest serve short reads and writes.
 const MAX_CONNECTIONS: u32 = 4;
@@ -390,6 +390,16 @@ async fn migrate(connection: &mut SqliteConnection) -> Result<()> {
                 PRIMARY KEY (instances_directory, instance_folder, relative_path)
             );
             PRAGMA user_version = 16;",
+        )
+        .execute(&mut *transaction)
+        .await?;
+    }
+    if version < 17 {
+        // Time played before this column existed was never recorded, so it starts at zero.
+        sqlx::raw_sql(
+            "ALTER TABLE instances ADD COLUMN playtime_seconds INTEGER NOT NULL DEFAULT 0
+                CHECK(playtime_seconds >= 0);
+            PRAGMA user_version = 17;",
         )
         .execute(&mut *transaction)
         .await?;

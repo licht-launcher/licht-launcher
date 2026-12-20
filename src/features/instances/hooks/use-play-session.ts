@@ -194,6 +194,8 @@ export function usePlaySession({
         void queryClient.invalidateQueries({ queryKey: ["last-played"] });
         void queryClient.invalidateQueries({ queryKey: ["instances"] });
         await launchVersion(instance.folder, username);
+        // The game has closed, so the instance now carries this session's playtime.
+        void queryClient.invalidateQueries({ queryKey: ["instances"] });
       } finally {
         clearSession(instance.folder);
       }

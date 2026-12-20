@@ -6,6 +6,7 @@ use super::{
 use crate::Result;
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 /// Lists registered profiles whose instance directories still exist.
 pub async fn list_instances(
@@ -122,6 +123,7 @@ pub async fn duplicate_instance(
     let mut instance = original.clone();
     instance.name = name;
     instance.last_opened_at = None;
+    instance.playtime_seconds = 0;
     let copied = copy_tree(&source, &destination, true)
         .and_then(|_| super::icon::duplicate_cached_icon(&source, &destination, &original));
     if let Err(error) = copied {
@@ -169,6 +171,20 @@ pub async fn touch_last_opened(
     instance.last_opened_at = Some(utc_now_rfc3339()?);
     write_instance(database, &dir, &instance).await?;
     Ok(entry_from(&dir, folder.to_string(), instance))
+}
+
+/// Adds one game session to the instance's total playtime, in whole seconds.
+///
+/// The total is added to in the database itself, so a profile write that raced the
+/// session cannot lose it.
+pub async fn record_playtime(
+    database: &crate::DatabaseClient,
+    instances_dir: &Path,
+    folder: &str,
+    played: Duration,
+) -> Result<()> {
+    let dir = instance_dir(instances_dir, folder)?;
+    database.add_instance_playtime(&dir, played.as_secs()).await
 }
 pub async fn delete_instance(
     database: &crate::DatabaseClient,

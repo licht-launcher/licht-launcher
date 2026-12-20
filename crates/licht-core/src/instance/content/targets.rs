@@ -180,6 +180,7 @@ mod tests {
             override_jvm_arguments: false,
             java_path: None,
             last_opened_at: None,
+            playtime_seconds: 0,
             icon_path: Some("C:/icons/survival.png".into()),
             custom_icon: false,
         }

@@ -6,6 +6,7 @@ import {
   PlayIcon,
   Settings2Icon,
   SquareIcon,
+  TimerIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -27,6 +28,7 @@ import {
   progressText,
 } from "@/features/instances/lib/download-progress";
 import { describeInstanceVersion } from "@/features/instances/lib/instance-version";
+import { formatPlaytime } from "@/features/instances/lib/playtime";
 import { formatRelativeOpenedAt } from "@/features/instances/lib/relative-time";
 import type { DownloadJobSnapshot } from "@/lib/generated/DownloadJobSnapshot";
 import type { DownloadProgress } from "@/lib/generated/DownloadProgress";
@@ -107,6 +109,7 @@ export function PlaySection({
   );
   const openedLabel =
     formatRelativeOpenedAt(instance.lastOpenedAt) ?? "Not opened yet";
+  const playtimeLabel = formatPlaytime(instance.playtimeSeconds);
 
   let downloadDetail = "Preparing game files and modpack content…";
   if (downloadJob !== undefined) {
@@ -152,6 +155,18 @@ export function PlaySection({
                     {openedLabel}
                   </span>
                 </MetaTip>
+                {playtimeLabel !== null && (
+                  <>
+                    <span aria-hidden className={playSectionStyles.muted}>
+                      •
+                    </span>
+                    <MetaTip label="Playtime" icon={TimerIcon}>
+                      <span className={playSectionStyles.metaValue}>
+                        {playtimeLabel}
+                      </span>
+                    </MetaTip>
+                  </>
+                )}
               </div>
             </TooltipProvider>
           </div>

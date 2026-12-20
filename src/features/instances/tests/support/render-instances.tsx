@@ -104,6 +104,7 @@ export const classicInstance = {
   overrideJvmArguments: false,
   javaPath: null,
   lastOpenedAt: null as string | null,
+  playtimeSeconds: 0,
   iconPath: null as string | null,
   customIcon: false,
 };
