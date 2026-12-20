@@ -72,10 +72,10 @@ pub use install::{
     install_version,
 };
 pub use instance::content::{
-    ContentTarget, ContentTargetStatus, ContentVersion, InstanceContentEntry, InstanceContentKind,
-    InstanceContentUpdate, install_content_version, list_content_targets, list_instance_content,
-    list_instance_content_progressively, list_instance_content_with_metadata,
-    remove_instance_content, set_instance_content_enabled,
+    ContentTarget, ContentTargetStatus, ContentUpdate, ContentVersion, InstanceContentEntry,
+    InstanceContentKind, InstanceContentUpdate, install_content_version, list_content_targets,
+    list_content_updates, list_instance_content, list_instance_content_progressively,
+    list_instance_content_with_metadata, remove_instance_content, set_instance_content_enabled,
 };
 pub use instance::icon::{ICON_FILE, download_instance_icon, icon_url_allowed};
 pub use instance::screenshots::{InstanceScreenshot, list_instance_screenshots};

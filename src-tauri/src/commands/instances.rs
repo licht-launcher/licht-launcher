@@ -1,9 +1,9 @@
 use std::path::Path;
 
 use licht_core::{
-    ContentTarget, ContentVersion, DatabaseClient, InstanceContentEntry, InstanceContentKind,
-    InstanceEntry, InstanceFsEntry, InstanceScreenshot, InstanceSettings, LoaderChannel,
-    LoaderPlatform, ModpackSource, ProjectKind, ProjectVersionItem,
+    ContentTarget, ContentUpdate, ContentVersion, DatabaseClient, InstanceContentEntry,
+    InstanceContentKind, InstanceEntry, InstanceFsEntry, InstanceScreenshot, InstanceSettings,
+    LoaderChannel, LoaderPlatform, ModpackSource, ProjectKind, ProjectVersionItem,
     remove_instance_content as remove_content, set_instance_content_enabled as set_content_enabled,
     touch_last_opened as touch_instance_opened, update_instance,
 };
@@ -363,6 +363,19 @@ pub async fn list_content_targets(
     let source =
         ModpackSource::parse(&source).ok_or_else(|| "unknown modpack source".to_string())?;
     licht_core::list_content_targets(&database, &paths.game, source, kind, &project_id, &versions)
+        .await
+        .map_err(failure)
+}
+
+/// Newer store versions of the files installed into the instance from Discover.
+#[tauri::command]
+pub async fn list_content_updates(
+    database: State<'_, DatabaseClient>,
+    paths: State<'_, LauncherPaths>,
+    folder: String,
+) -> Result<Vec<ContentUpdate>, String> {
+    let client = http_client().map_err(failure)?;
+    licht_core::list_content_updates(&database, &client, &paths.game, &folder)
         .await
         .map_err(failure)
 }

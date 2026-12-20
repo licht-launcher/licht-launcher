@@ -115,12 +115,35 @@ pub async fn list_modpack_versions(
     kind: ProjectKind,
     project_id: &str,
 ) -> Result<Vec<ProjectVersionItem>> {
+    list_versions(client, source, kind, project_id, None).await
+}
+
+/// [`list_modpack_versions`] narrowed to the versions that may support
+/// `game_version`. CurseForge lists at most 1,000 files, so a project with many
+/// files lists its older ones only this way; Modrinth lists them all anyway.
+pub(crate) async fn list_game_versions(
+    client: &Client,
+    source: ModpackSource,
+    kind: ProjectKind,
+    project_id: &str,
+    game_version: &str,
+) -> Result<Vec<ProjectVersionItem>> {
+    list_versions(client, source, kind, project_id, Some(game_version)).await
+}
+
+async fn list_versions(
+    client: &Client,
+    source: ModpackSource,
+    kind: ProjectKind,
+    project_id: &str,
+    game_version: Option<&str>,
+) -> Result<Vec<ProjectVersionItem>> {
     let mut versions = match source {
         ModpackSource::Modrinth => {
             modrinth::list_modrinth_versions(client, kind, project_id).await?
         }
         ModpackSource::Curseforge => {
-            curseforge::list_curseforge_versions(client, kind, project_id).await?
+            curseforge::list_curseforge_versions(client, kind, project_id, game_version).await?
         }
     };
     // RFC 3339 UTC timestamps compare correctly as text; `None` sorts last here.
