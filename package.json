@@ -26,6 +26,7 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "wdio run e2e/wdio.conf.ts",
     "test:rust": "cargo test --workspace --locked",
+    "bindings": "node scripts/bindings.mjs",
     "check": "pnpm check:web && pnpm check:rust",
     "check:web": "pnpm lint && pnpm typecheck && pnpm test",
     "check:rust": "cargo fmt --all --check && pnpm lint:rust && pnpm test:rust",

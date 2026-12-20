@@ -84,8 +84,10 @@ Logging goes to stderr: default INFO, `RUST_LOG` for a custom filter, or
 - Use strict TypeScript and existing design-system components/theme tokens.
   Keep the UI keyboard-accessible and compatible with Windows WebView2 and
   Linux WebKitGTK.
-- Generate shared Rust/TypeScript types through the existing `ts-rs` process;
-  do not duplicate them by hand.
+- Generate shared Rust/TypeScript types with `ts-rs`; do not duplicate them by
+  hand. A new exported type is listed in `crates/licht-core/tests/bindings.rs`.
+  After changing one, run `pnpm bindings` to rewrite `src/lib/generated` and
+  commit the result; `pnpm check` fails while those files are out of date.
 - Reproduce bugs with a failing behavioral test before fixing them. Cover new
   core logic and meaningful UI interactions with automated tests. Automated
   tests must not depend on the network or a real Microsoft account.

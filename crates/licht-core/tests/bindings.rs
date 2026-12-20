@@ -11,6 +11,10 @@ use licht_core::{
 };
 use ts_rs::TS;
 
+/// Set by `pnpm bindings`: write the export into `src/lib/generated` instead of
+/// comparing it.
+const UPDATE_ENV: &str = "LICHT_UPDATE_BINDINGS";
+
 fn generated_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/lib/generated")
 }
@@ -132,19 +136,39 @@ fn the_committed_bindings_match_ts_rs() {
     let expected = generated_dir();
     let expected_names = file_names(&expected);
     let actual_names = file_names(&actual);
+    if std::env::var_os(UPDATE_ENV).is_some() {
+        replace_generated(&expected, &expected_names, &actual, &actual_names);
+        let _ = std::fs::remove_dir_all(actual);
+        return;
+    }
     assert_eq!(
-        expected_names,
-        actual_names,
-        "run the export and commit src/lib/generated. exported to {}",
-        actual.display()
+        expected_names, actual_names,
+        "src/lib/generated is out of date: run `pnpm bindings` and commit it"
     );
     for name in expected_names {
         assert_eq!(
             read_normalized(&expected.join(&name)),
             read_normalized(&actual.join(&name)),
-            "{name} is stale. exported to {}",
-            actual.display()
+            "{name} is stale: run `pnpm bindings` and commit src/lib/generated"
         );
     }
     let _ = std::fs::remove_dir_all(actual);
+}
+
+/// Makes `generated` hold exactly the fresh export: stale files go, the rest are
+/// written over.
+fn replace_generated(
+    generated: &Path,
+    generated_names: &[String],
+    export: &Path,
+    export_names: &[String],
+) {
+    for name in generated_names {
+        if !export_names.contains(name) {
+            std::fs::remove_file(generated.join(name)).expect("remove a stale binding");
+        }
+    }
+    for name in export_names {
+        std::fs::copy(export.join(name), generated.join(name)).expect("write a binding");
+    }
 }
