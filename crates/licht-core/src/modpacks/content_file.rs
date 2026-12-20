@@ -20,6 +20,15 @@ pub(crate) struct ContentFile {
     pub hashes: ContentHashes,
     pub game_versions: Vec<String>,
     pub loaders: Vec<ModpackLoader>,
+    /// Projects of the same store this version needs to run.
+    pub dependencies: Vec<ContentDependency>,
+}
+
+/// A project a version requires, and the exact version it names, if any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ContentDependency {
+    pub project_id: String,
+    pub version_id: Option<String>,
 }
 
 /// Lowercase hex digests. Modrinth always has SHA1 and SHA512; CurseForge has SHA1,
@@ -170,6 +179,7 @@ mod tests {
             },
             game_versions: vec!["1.20.1".into()],
             loaders: vec![ModpackLoader::Fabric],
+            dependencies: Vec::new(),
         }
     }
 

@@ -3,7 +3,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use url::Url;
 
-use crate::modpacks::content_file::{ContentFile, ContentHashes, hex_hash};
+use crate::modpacks::content_file::{ContentDependency, ContentFile, ContentHashes, hex_hash};
 use crate::modpacks::description::markdown_to_safe_html;
 use crate::modpacks::mrpack::MRPACK_DOWNLOAD_HOSTS;
 use crate::modpacks::secure_download::download_url_allowed;
@@ -523,6 +523,17 @@ struct VersionDetails {
     loaders: Vec<String>,
     #[serde(default)]
     files: Vec<VersionFile>,
+    #[serde(default)]
+    dependencies: Vec<VersionDependency>,
+}
+
+#[derive(Debug, Deserialize)]
+struct VersionDependency {
+    #[serde(default)]
+    project_id: Option<String>,
+    #[serde(default)]
+    version_id: Option<String>,
+    dependency_type: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -574,6 +585,7 @@ pub(super) fn parse_content_file(
         return Err(CoreError::ContentVersionMismatch);
     }
     let loaders = loaders_from_slugs(kind, &version.loaders);
+    let dependencies = required_dependencies(version.dependencies);
     let file = match version.files.iter().position(|file| file.primary) {
         Some(index) => version.files.into_iter().nth(index),
         None => version.files.into_iter().next(),
@@ -595,7 +607,33 @@ pub(super) fn parse_content_file(
         hashes: ContentHashes::Modrinth { sha1, sha512 },
         game_versions: version.game_versions,
         loaders,
+        dependencies,
     })
+}
+
+/// The projects a version requires. One named only by a version cannot be told
+/// apart from the project it belongs to without another request, so it is left
+/// out with a warning; Modrinth fills in the project for new uploads.
+fn required_dependencies(dependencies: Vec<VersionDependency>) -> Vec<ContentDependency> {
+    dependencies
+        .into_iter()
+        .filter(|dependency| dependency.dependency_type == "required")
+        .filter_map(|dependency| {
+            let present = |id: Option<String>| id.filter(|id| !id.trim().is_empty());
+            let version_id = present(dependency.version_id);
+            let Some(project_id) = present(dependency.project_id) else {
+                tracing::warn!(
+                    version_id = version_id.as_deref().unwrap_or(""),
+                    "Modrinth dependency names no project; skipping it"
+                );
+                return None;
+            };
+            Some(ContentDependency {
+                project_id,
+                version_id,
+            })
+        })
+        .collect()
 }
 
 /// Whether a version ships for `kind`: a project with both data pack and mod
@@ -805,6 +843,37 @@ mod tests {
         .expect("file");
         assert_eq!(file.file_name, "pack.zip");
         assert!(file.loaders.is_empty());
+    }
+
+    #[test]
+    fn reads_the_required_dependencies_of_a_version() {
+        let file = version_file("a.jar", true, "https://cdn.modrinth.com/data/a/a.jar");
+        let body = format!(
+            r#"{{"id":"v1","project_id":"AANobbMI","game_versions":["1.20.1"],"loaders":["fabric"],
+                "files":[{file}],"dependencies":[
+                {{"project_id":"P7dR8mSH","version_id":null,"dependency_type":"required"}},
+                {{"project_id":"Ha28R6CL","version_id":"abc","dependency_type":"required"}},
+                {{"project_id":"optional","version_id":null,"dependency_type":"optional"}},
+                {{"project_id":"embedded","version_id":null,"dependency_type":"embedded"}},
+                {{"project_id":"no","version_id":null,"dependency_type":"incompatible"}},
+                {{"project_id":null,"version_id":"xyz","dependency_type":"required"}},
+                {{"project_id":"","version_id":"","dependency_type":"required"}}
+            ]}}"#
+        );
+        let file = parse_content_file(&body, ProjectKind::Mod, "AANobbMI").expect("file");
+        assert_eq!(
+            file.dependencies,
+            vec![
+                ContentDependency {
+                    project_id: "P7dR8mSH".into(),
+                    version_id: None,
+                },
+                ContentDependency {
+                    project_id: "Ha28R6CL".into(),
+                    version_id: Some("abc".into()),
+                },
+            ]
+        );
     }
 
     #[test]

@@ -1,8 +1,10 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use reqwest::Client;
 
 use super::InstanceContentKind;
+use super::dependencies::{StoreDependencies, resolve_dependencies};
 use super::files::{DISABLED_SUFFIX, content_directory, content_file, instance_root};
 use super::sources::{InstalledCopy, installed_copies};
 use crate::modpacks::content_file::{ContentFile, place_content_file, resolve_content_file};
@@ -29,14 +31,17 @@ pub struct ContentVersion {
 /// shaders folder and records where it came from. The version must support the
 /// instance's Minecraft version and, for a mod, its loader. Another version of the
 /// same project installed this way is replaced, so the game never sees both.
+///
+/// The mods a mod requires are installed first, unless the instance already has
+/// them. Returns the file names of those dependencies.
 pub async fn install_content_version(
     database: &DatabaseClient,
     client: &Client,
     cache: &SharedCache,
     folder: &str,
     version: &ContentVersion,
-) -> Result<()> {
-    let kind = content_kind(version.kind)?;
+) -> Result<Vec<String>> {
+    content_kind(version.kind)?;
     let root = instance_root(cache, folder)?;
     let platform = ready_platform(database, cache, &root).await?;
     let file = resolve_content_file(
@@ -48,17 +53,94 @@ pub async fn install_content_version(
     )
     .await?;
     ensure_compatible(&file, version.kind, &platform)?;
+    let instances = cache.instances_dir()?;
+    let target = Target {
+        database,
+        instances: &instances,
+        root: &root,
+        folder,
+    };
+    let dependencies = if version.kind == ProjectKind::Mod && !file.dependencies.is_empty() {
+        let present = present_projects(&target, version.source).await?;
+        let store = StoreDependencies {
+            client,
+            source: version.source,
+        };
+        resolve_dependencies(
+            &store,
+            version.source,
+            &platform,
+            &version.project_id,
+            &file,
+            present,
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
+    let mut installed = Vec::with_capacity(dependencies.len());
+    for dependency in dependencies {
+        place_version(&target, &dependency.version, &dependency.file).await?;
+        installed.push(dependency.file.file_name);
+    }
+    place_version(&target, version, &file).await?;
+    Ok(installed)
+}
+
+/// The instance content is installed into.
+struct Target<'a> {
+    database: &'a DatabaseClient,
+    instances: &'a Path,
+    root: &'a Path,
+    folder: &'a str,
+}
+
+/// The projects of `source` the instance has, as recorded and still unchanged on
+/// disk, enabled or not.
+async fn present_projects(target: &Target<'_>, source: ModpackSource) -> Result<HashSet<String>> {
+    let rows: Vec<ContentSource> = target
+        .database
+        .instance_content_sources(target.instances, target.folder)
+        .await?
+        .into_iter()
+        .filter(|row| row.source == source)
+        .collect();
+    let root = target.root.to_path_buf();
+    let copies = tokio::task::spawn_blocking(move || installed_copies(&root, rows))
+        .await
+        .map_err(join_error)??;
+    Ok(copies
+        .into_iter()
+        .map(|copy| copy.source.project_id)
+        .collect())
+}
+
+/// Puts the checked file of `version` in the instance, replacing the other versions
+/// of its project, and records it.
+async fn place_version(
+    target: &Target<'_>,
+    version: &ContentVersion,
+    file: &ContentFile,
+) -> Result<()> {
+    let kind = content_kind(version.kind)?;
     let name = &file.file_name;
     if !path_component_safe(name) || name.ends_with(DISABLED_SUFFIX) {
         return Err(CoreError::CachePath);
     }
+    let root = target.root;
     let directory = content_directory(kind);
     let relative_path = format!("{directory}/{name}");
-    let destination = content_file(&root, directory, name)?;
+    let destination = content_file(root, directory, name)?;
     // The disabled copy would be listed under the same name as the new file.
-    let disabled = content_file(&root, directory, &format!("{name}{DISABLED_SUFFIX}"))?;
-    let instances = cache.instances_dir()?;
-    let outdated = outdated_copies(database, &instances, &root, folder, version).await?;
+    let disabled = content_file(root, directory, &format!("{name}{DISABLED_SUFFIX}"))?;
+    let outdated = outdated_copies(
+        target.database,
+        target.instances,
+        root,
+        target.folder,
+        version,
+    )
+    .await?;
     let replaced = outdated
         .iter()
         .map(|copy| copy.source.relative_path.clone())
@@ -66,13 +148,14 @@ pub async fn install_content_version(
         .collect();
     let sha1 = swap_in(&outdated, &destination, &disabled, name, async {
         tokio::fs::create_dir_all(root.join(directory)).await?;
-        place_content_file(&file, &destination).await
+        place_content_file(file, &destination).await
     })
     .await?;
-    database
+    target
+        .database
         .record_content_source(
-            &instances,
-            folder,
+            target.instances,
+            target.folder,
             ContentSource {
                 relative_path,
                 source: version.source,
@@ -275,6 +358,7 @@ mod tests {
                 .map(|value| value.to_string())
                 .collect(),
             loaders: loaders.to_vec(),
+            dependencies: Vec::new(),
         }
     }
 
@@ -354,6 +438,75 @@ mod tests {
     fn write_mod(root: &Path, file: &str, contents: &str) {
         std::fs::create_dir_all(root.join("mods")).expect("mods");
         std::fs::write(root.join("mods").join(file), contents).expect("mod");
+    }
+
+    #[tokio::test]
+    async fn present_projects_are_recorded_unchanged_files_of_the_store() {
+        let temp = TempDir::new("present-projects");
+        let cache = SharedCache::at(temp.path());
+        let instances = cache.root().join("instances");
+        let database = crate::Database::open(&cache).await.expect("database");
+        let service = crate::DatabaseService::start(database.clone())
+            .await
+            .expect("service");
+        let client = service.client();
+        let settings = crate::load_settings(&database).await.expect("settings");
+        crate::create_instance(
+            &client,
+            &instances,
+            "First",
+            "1.20.1",
+            &crate::global_launch(&settings),
+        )
+        .await
+        .expect("instance");
+        let root = instances.join("First");
+        let record = |file: &str, contents: &str, source: ModpackSource, project_id: &str| {
+            let relative_path = format!("mods/{}", file.trim_end_matches(DISABLED_SUFFIX));
+            write_mod(&root, file, contents);
+            ContentSource {
+                relative_path,
+                source,
+                project_id: project_id.into(),
+                version_id: "v1".into(),
+                sha1: crate::hashes::sha1_hex(contents.as_bytes()),
+            }
+        };
+        let rows = [
+            record("api.jar", "api", ModpackSource::Modrinth, "api"),
+            record("off.jar.disabled", "off", ModpackSource::Modrinth, "off"),
+            record("jei.jar", "jei", ModpackSource::Curseforge, "238222"),
+            record("edited.jar", "old", ModpackSource::Modrinth, "edited"),
+            ContentSource {
+                relative_path: "mods/gone.jar".into(),
+                source: ModpackSource::Modrinth,
+                project_id: "gone".into(),
+                version_id: "v1".into(),
+                sha1: "a".repeat(40),
+            },
+        ];
+        for row in rows {
+            client
+                .record_content_source(&instances, "First", row, Vec::new())
+                .await
+                .expect("record");
+        }
+        write_mod(&root, "edited.jar", "new");
+        let target = Target {
+            database: &client,
+            instances: &instances,
+            root: &root,
+            folder: "First",
+        };
+
+        let mut present: Vec<String> = present_projects(&target, ModpackSource::Modrinth)
+            .await
+            .expect("present")
+            .into_iter()
+            .collect();
+        present.sort();
+
+        assert_eq!(present, vec!["api", "off"]);
     }
 
     #[tokio::test]

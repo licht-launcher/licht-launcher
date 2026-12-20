@@ -412,7 +412,7 @@ export function installInstanceContent(input: {
   kind: ProjectKind;
   projectId: string;
   versionId: string;
-}): Promise<void> {
+}): Promise<string[]> {
   return invoke("install_instance_content", input);
 }
 

@@ -343,6 +343,7 @@ mod tests {
             md5: None,
             download_url: Some(url.to_string()),
             game_versions: Vec::new(),
+            required_mods: Vec::new(),
         }
     }
 }

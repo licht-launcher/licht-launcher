@@ -323,7 +323,8 @@ pub fn remove_instance_content(
     remove_content(&paths.game, &folder, kind, &name, enabled).map_err(failure)
 }
 
-/// Installs the file of a store version into the instance and records its origin.
+/// Installs the file of a store version, and the mods it requires, into the
+/// instance and records their origins. Returns the dependencies' file names.
 #[tauri::command]
 pub async fn install_instance_content(
     database: State<'_, DatabaseClient>,
@@ -333,7 +334,7 @@ pub async fn install_instance_content(
     kind: ProjectKind,
     project_id: String,
     version_id: String,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     let source =
         ModpackSource::parse(&source).ok_or_else(|| "unknown modpack source".to_string())?;
     let client = http_client().map_err(failure)?;

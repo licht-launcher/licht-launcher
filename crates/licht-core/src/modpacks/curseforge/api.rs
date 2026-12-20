@@ -199,7 +199,12 @@ pub(super) struct RemoteFile {
     pub(super) download_url: Option<String>,
     /// Minecraft versions and loader names together, as in `gameVersions`.
     pub(super) game_versions: Vec<String>,
+    /// Mods this file requires (`relationType` 3).
+    pub(super) required_mods: Vec<u64>,
 }
+
+/// CurseForge's `relationType` for a required dependency.
+const REQUIRED_DEPENDENCY: u64 = 3;
 
 #[derive(Debug)]
 pub(super) struct RemoteMod {
@@ -676,9 +681,22 @@ fn remote_files_from_value(value: &Value) -> Result<Vec<RemoteFile>> {
                         .collect()
                 })
                 .unwrap_or_default(),
+            required_mods: required_mods_of(item),
         });
     }
     Ok(files)
+}
+
+fn required_mods_of(item: &Value) -> Vec<u64> {
+    item.get("dependencies")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|dependency| {
+            dependency.get("relationType").and_then(Value::as_u64) == Some(REQUIRED_DEPENDENCY)
+        })
+        .filter_map(|dependency| dependency.get("modId").and_then(Value::as_u64))
+        .collect()
 }
 
 #[cfg(test)]
@@ -1103,6 +1121,21 @@ mod tests {
             Some("2026-11-04T07:16:05.953Z")
         );
         assert_eq!(files[1].file_date, None);
+    }
+
+    #[test]
+    fn reads_only_the_required_dependencies_of_a_file() {
+        let files = remote_files_from_body(
+            r#"{"data":[{"id":1,"modId":2,"fileName":"a.jar","downloadUrl":null,"dependencies":[
+                {"modId":10,"relationType":3},
+                {"modId":11,"relationType":2},
+                {"modId":12,"relationType":1},
+                {"modId":13,"relationType":5},
+                {"relationType":3}
+            ]}]}"#,
+        )
+        .expect("files");
+        assert_eq!(files[0].required_mods, vec![10]);
     }
 
     #[test]

@@ -6,6 +6,7 @@ use reqwest::Client;
 use crate::store::repositories::content_fingerprints::ContentFingerprint;
 use crate::{DatabaseClient, Result, SharedCache};
 
+mod dependencies;
 mod files;
 mod fingerprints;
 mod install;
