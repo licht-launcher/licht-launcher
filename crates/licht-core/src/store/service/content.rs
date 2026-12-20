@@ -8,7 +8,7 @@ use crate::store::repositories::content_fingerprints::{
     ContentFingerprint, ContentFingerprintRepository,
 };
 use crate::store::repositories::content_sources::{ContentSource, ContentSourceRepository};
-use crate::{CoreError, Result, SharedCache};
+use crate::{CoreError, ModpackSource, Result, SharedCache};
 
 pub(super) enum Request {
     List(
@@ -23,11 +23,18 @@ pub(super) enum Request {
         current: Vec<ContentFingerprint>,
         reply: oneshot::Sender<Result<()>>,
     },
-    RecordSource(
+    RecordSource {
+        directory: String,
+        folder: String,
+        entry: Box<ContentSource>,
+        replaced: Vec<String>,
+        reply: oneshot::Sender<Result<()>>,
+    },
+    ProjectSources(
         String,
+        ModpackSource,
         String,
-        Box<ContentSource>,
-        oneshot::Sender<Result<()>>,
+        oneshot::Sender<Result<Vec<(String, ContentSource)>>>,
     ),
     DuplicateSources(String, String, String, oneshot::Sender<Result<()>>),
 }
@@ -73,17 +80,39 @@ impl DatabaseClient {
         response.await.map_err(|_| unavailable())?
     }
 
+    /// Records where a file came from and forgets the `replaced` paths it took over
+    /// from, in one transaction.
     pub(crate) async fn record_content_source(
         &self,
         instances: &Path,
         folder: &str,
         entry: ContentSource,
+        replaced: Vec<String>,
     ) -> Result<()> {
         let (reply, response) = oneshot::channel();
-        self.send(super::Request::Content(Request::RecordSource(
+        self.send(super::Request::Content(Request::RecordSource {
+            directory: directory(instances)?,
+            folder: folder.to_string(),
+            entry: Box::new(entry),
+            replaced,
+            reply,
+        }))
+        .await?;
+        response.await.map_err(|_| unavailable())?
+    }
+
+    /// Every recorded file of one store project across the instances, with its folder.
+    pub(crate) async fn project_content_sources(
+        &self,
+        instances: &Path,
+        source: ModpackSource,
+        project_id: &str,
+    ) -> Result<Vec<(String, ContentSource)>> {
+        let (reply, response) = oneshot::channel();
+        self.send(super::Request::Content(Request::ProjectSources(
             directory(instances)?,
-            folder.to_string(),
-            Box::new(entry),
+            source,
+            project_id.to_string(),
             reply,
         )))
         .await?;
@@ -127,9 +156,29 @@ pub(super) async fn execute(connection: &mut SqliteConnection, request: Request)
             )
             .await,
         ),
-        Request::RecordSource(directory, folder, entry, reply) => respond(
+        Request::RecordSource {
+            directory,
+            folder,
+            entry,
+            replaced,
             reply,
-            ContentSourceRepository::record(connection, &directory, &folder, &entry).await,
+        } => {
+            use sqlx::Connection;
+            let result = async {
+                let mut transaction = connection.begin_with("BEGIN IMMEDIATE").await?;
+                ContentSourceRepository::forget(&mut transaction, &directory, &folder, &replaced)
+                    .await?;
+                ContentSourceRepository::record(&mut transaction, &directory, &folder, &entry)
+                    .await?;
+                transaction.commit().await?;
+                Ok(())
+            }
+            .await;
+            respond(reply, result);
+        }
+        Request::ProjectSources(directory, source, project_id, reply) => respond(
+            reply,
+            ContentSourceRepository::project(connection, &directory, source, &project_id).await,
         ),
         Request::DuplicateSources(directory, source, destination, reply) => {
             use sqlx::Connection;

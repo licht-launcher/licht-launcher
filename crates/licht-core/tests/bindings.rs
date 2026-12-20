@@ -99,6 +99,7 @@ fn the_committed_bindings_match_ts_rs() {
     InstanceContentEntry::export_all(&config).expect("instance content entry");
     InstancePlatform::export_all(&config).expect("instance platform");
     InstanceContentUpdate::export_all(&config).expect("instance content update");
+    licht_core::ContentTarget::export_all(&config).expect("content target");
     InstanceSettings::export_all(&config).expect("instance settings");
     DownloadProgress::export_all(&config).expect("progress");
     licht_core::DownloadTelemetry::export_all(&config).expect("download telemetry");

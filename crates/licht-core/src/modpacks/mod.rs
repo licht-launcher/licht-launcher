@@ -23,7 +23,7 @@ pub use mrpack::{
 };
 pub use types::{
     ModpackLoader, ModpackSource, ProjectCategory, ProjectDetails, ProjectKind, ProjectListItem,
-    ProjectSearchFilters, ProjectSearchPage, ProjectSort, ProjectVersionItem,
+    ProjectSearchFilters, ProjectSearchPage, ProjectSort, ProjectVersionItem, ProjectVersionType,
 };
 
 use reqwest::Client;

@@ -107,6 +107,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::instances::set_instance_content_enabled,
             commands::instances::remove_instance_content,
             commands::instances::install_instance_content,
+            commands::instances::list_content_targets,
             commands::shell::open_repository,
             commands::shell::open_feedback,
             commands::shell::open_external_url,

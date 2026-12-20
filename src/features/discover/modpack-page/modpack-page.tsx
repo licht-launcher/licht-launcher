@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ContentInstallDialog } from "@/features/discover/components/content-install-dialog";
 import { ModpackDescription } from "@/features/discover/components/modpack-description";
 import { ModpackGallery } from "@/features/discover/components/modpack-gallery";
 import { ModpackHeader } from "@/features/discover/components/modpack-header";
@@ -31,12 +32,21 @@ import { friendlyError, messageOf } from "@/lib/errors";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
 import type { ProjectDetails } from "@/lib/generated/ProjectDetails";
 import type { ProjectKind } from "@/lib/generated/ProjectKind";
+import type { ProjectVersionItem } from "@/lib/generated/ProjectVersionItem";
 
 import { modpackPageStyles } from "./modpack-page.styles";
 
+/** Kinds installed into an existing instance rather than as a new one. */
+const CONTENT_KINDS: ReadonlySet<ProjectKind> = new Set([
+  "mod",
+  "resourcePack",
+  "shader",
+]);
+
 /**
  * Store page for one project: header, tabs on the left, sidebar on the right.
- * Only modpacks can be installed from here.
+ * A modpack installs as a new instance; a mod, resource pack or shader installs
+ * into an instance picked in a dialog. Data packs cannot be installed here.
  */
 export function ModpackPage({
   kind,
@@ -67,7 +77,6 @@ export function ModpackPage({
           modpack={modpack.data}
           kind={kind}
           singular={singular}
-          installable={kind === "modpack"}
         />
       )}
     </div>
@@ -78,13 +87,13 @@ function ModpackContent({
   modpack,
   kind,
   singular,
-  installable,
 }: {
   modpack: ProjectDetails;
   kind: ProjectKind;
   singular: string;
-  installable: boolean;
 }) {
+  const installable = kind === "modpack";
+  const contentInstallable = CONTENT_KINDS.has(kind);
   const versions = useModpackVersions(modpack.source, kind, modpack.id);
   const instanceList = useInstanceList();
   const instances = instanceList.data ?? [];
@@ -92,6 +101,10 @@ function ModpackContent({
   const hasGallery = modpack.gallery.length > 0;
   const latestVersionId = defaultVersionId(versions.data ?? []);
   const [confirmVersionId, setConfirmVersionId] = useState<string | null>(null);
+  // The versions the instance picker offers; `null` while it is closed.
+  const [contentVersions, setContentVersions] = useState<
+    readonly ProjectVersionItem[] | null
+  >(null);
   const takenNames = instances.map((instance) => instance.name);
   const alreadyInstalled = hasInstalledModpack(
     instances,
@@ -141,6 +154,25 @@ function ModpackContent({
     requestInstall(latestVersionId);
   }
 
+  function pickInstance() {
+    if (versions.isError) {
+      toast.error(friendlyError(messageOf(versions.error)));
+      return;
+    }
+    if (!versions.data || versions.data.length === 0) {
+      toast.error(`This ${singular} has no versions to install.`);
+      return;
+    }
+    setContentVersions(versions.data);
+  }
+
+  function pickInstanceFor(versionId: string) {
+    const version = versions.data?.find((item) => item.id === versionId);
+    if (version) {
+      setContentVersions([version]);
+    }
+  }
+
   return (
     <>
       <ModpackHeader
@@ -149,7 +181,13 @@ function ModpackContent({
           versions.isPending || instanceList.isPending || install.isPending
         }
         pending={install.isPending}
-        onInstall={installable ? installLatest : undefined}
+        onInstall={
+          installable
+            ? installLatest
+            : contentInstallable
+              ? pickInstance
+              : undefined
+        }
       />
       <div className={modpackPageStyles.layout}>
         <Tabs defaultValue="description" className={modpackPageStyles.tabs}>
@@ -215,8 +253,16 @@ function ModpackContent({
               source={modpack.source}
               kind={kind}
               projectId={modpack.id}
-              installing={instanceList.isPending || install.isPending}
-              onInstall={installable ? requestInstall : undefined}
+              installing={
+                installable && (instanceList.isPending || install.isPending)
+              }
+              onInstall={
+                installable
+                  ? requestInstall
+                  : contentInstallable
+                    ? pickInstanceFor
+                    : undefined
+              }
             />
           </TabsContent>
         </Tabs>
@@ -239,6 +285,19 @@ function ModpackContent({
         }}
         onConfirm={confirmInstall}
       />
+      {contentVersions && (
+        <ContentInstallDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setContentVersions(null);
+            }
+          }}
+          project={modpack}
+          kind={kind}
+          versions={contentVersions}
+        />
+      )}
     </>
   );
 }

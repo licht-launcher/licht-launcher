@@ -15,6 +15,13 @@ pub(crate) struct ContentSource {
 }
 
 #[derive(sqlx::FromRow)]
+struct FolderSourceRow {
+    instance_folder: String,
+    #[sqlx(flatten)]
+    source: ContentSourceRow,
+}
+
+#[derive(sqlx::FromRow)]
 struct ContentSourceRow {
     relative_path: String,
     source: String,
@@ -66,6 +73,51 @@ impl ContentSourceRepository {
         .fetch_all(connection)
         .await?;
         rows.into_iter().map(ContentSource::try_from).collect()
+    }
+
+    /// Every recorded file of one store project, stale ones included, with the
+    /// instance folder it is in.
+    pub async fn project(
+        connection: &mut SqliteConnection,
+        directory: &str,
+        source: ModpackSource,
+        project_id: &str,
+    ) -> Result<Vec<(String, ContentSource)>> {
+        let rows: Vec<FolderSourceRow> = sqlx::query_as(
+            "SELECT instance_folder, relative_path, source, project_id, version_id, sha1
+             FROM instance_content_sources
+             WHERE instances_directory = ?1 AND source = ?2 AND project_id = ?3
+             ORDER BY instance_folder, relative_path",
+        )
+        .bind(directory)
+        .bind(source_name(source))
+        .bind(project_id)
+        .fetch_all(connection)
+        .await?;
+        rows.into_iter()
+            .map(|row| Ok((row.instance_folder, ContentSource::try_from(row.source)?)))
+            .collect()
+    }
+
+    /// Forgets the recorded origins of these instance-relative paths.
+    pub async fn forget(
+        connection: &mut SqliteConnection,
+        directory: &str,
+        folder: &str,
+        relative_paths: &[String],
+    ) -> Result<()> {
+        for relative_path in relative_paths {
+            sqlx::query(
+                "DELETE FROM instance_content_sources
+                 WHERE instances_directory = ?1 AND instance_folder = ?2 AND relative_path = ?3",
+            )
+            .bind(directory)
+            .bind(folder)
+            .bind(relative_path)
+            .execute(&mut *connection)
+            .await?;
+        }
+        Ok(())
     }
 
     /// Installing again at the same path replaces what was recorded for it.
@@ -198,7 +250,7 @@ mod tests {
         .expect("instance");
         for entry in [sodium("v1", 'a'), jei(), sodium("v2", 'b')] {
             client
-                .record_content_source(&instances, "First", entry)
+                .record_content_source(&instances, "First", entry, Vec::new())
                 .await
                 .expect("record");
         }
@@ -221,6 +273,72 @@ mod tests {
             vec![jei(), sodium("v2", 'b')]
         );
         service.shutdown().await.expect("shutdown");
+    }
+
+    #[tokio::test]
+    async fn finds_a_project_across_instances_and_forgets_paths() {
+        let temp = TempDir::new("content-sources-project");
+        let cache = SharedCache::at(temp.path());
+        let mut connection = crate::store::db::open_migrated(&cache)
+            .await
+            .expect("database");
+        let mut older = sodium("v1", 'a');
+        older.relative_path = "mods/sodium-0.5.jar".into();
+        for (folder, entry) in [
+            ("First", sodium("v2", 'b')),
+            ("First", older.clone()),
+            ("First", jei()),
+            ("Second", sodium("v1", 'a')),
+        ] {
+            ContentSourceRepository::record(&mut connection, "/instances", folder, &entry)
+                .await
+                .expect("record");
+        }
+        ContentSourceRepository::record(&mut connection, "/other", "First", &sodium("v3", 'c'))
+            .await
+            .expect("record elsewhere");
+
+        let found = ContentSourceRepository::project(
+            &mut connection,
+            "/instances",
+            ModpackSource::Modrinth,
+            "AANobbMI",
+        )
+        .await
+        .expect("project");
+        assert_eq!(
+            found,
+            vec![
+                ("First".to_string(), older),
+                ("First".to_string(), sodium("v2", 'b')),
+                ("Second".to_string(), sodium("v1", 'a')),
+            ]
+        );
+
+        ContentSourceRepository::forget(
+            &mut connection,
+            "/instances",
+            "First",
+            &[
+                "mods/sodium-0.5.jar".to_string(),
+                "mods/sodium.jar".to_string(),
+            ],
+        )
+        .await
+        .expect("forget");
+        assert_eq!(
+            ContentSourceRepository::list(&mut connection, "/instances", "First")
+                .await
+                .expect("list"),
+            vec![jei()]
+        );
+        assert_eq!(
+            ContentSourceRepository::list(&mut connection, "/instances", "Second")
+                .await
+                .expect("list")
+                .len(),
+            1
+        );
     }
 
     #[tokio::test]

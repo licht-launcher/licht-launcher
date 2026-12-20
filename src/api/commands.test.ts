@@ -43,6 +43,7 @@ import {
   isVersionReady,
   javaInstallationStatus,
   launchVersion,
+  listContentTargets,
   listDownloadJobs,
   listInstanceContent,
   listInstanceEntries,
@@ -351,6 +352,27 @@ describe("launcher commands", () => {
       kind: "mod",
       projectId: "238222",
       versionId: "5101366",
+    });
+    const version = {
+      id: "v1",
+      name: "1.0.0",
+      gameVersions: ["1.20.1"],
+      loaders: ["fabric" as const],
+      versionType: "release" as const,
+      publishedAt: null,
+      downloads: 0,
+    };
+    await listContentTargets({
+      source: "modrinth",
+      kind: "mod",
+      projectId: "AANobbMI",
+      versions: [version],
+    });
+    expect(invoke).toHaveBeenCalledWith("list_content_targets", {
+      source: "modrinth",
+      kind: "mod",
+      projectId: "AANobbMI",
+      versions: [version],
     });
     await listModpackVersions("modrinth", "datapack", "ABC");
     expect(invoke).toHaveBeenCalledWith("list_modpack_versions", {
