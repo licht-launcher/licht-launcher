@@ -108,7 +108,10 @@ export function useProject(
       );
       // The versions tab uses the canonical id even when the route used a slug.
       if (versions !== undefined) {
-        client.setQueryData(versionsKey(source, kind, project.id), versions);
+        const queryKey = versionsKey(source, kind, project.id);
+        // An older standalone request must not overwrite the included builds.
+        await client.cancelQueries({ queryKey, exact: true });
+        client.setQueryData(queryKey, versions);
       }
       return project;
     },
@@ -125,12 +128,31 @@ export function useModpackVersions(
 ) {
   return useQuery({
     queryKey: versionsKey(source, kind, projectId),
-    queryFn: ({ client }) => {
+    queryFn: async (context) => {
+      const { client } = context;
+      const details = client.getQueryCache().find<ProjectDetails>({
+        queryKey: projectKey(source, kind, projectId),
+      });
+      // A refresh may supply the builds itself or change the title used for labels.
+      if (
+        details?.state.fetchStatus === "fetching" &&
+        (details.state.data || source === "curseforge")
+      ) {
+        const { signal } = context;
+        try {
+          await details.promise;
+        } catch {
+          // Versions can still load independently when the store page fails.
+          signal.throwIfAborted();
+          return listModpackVersions(source, kind, projectId);
+        }
+        signal.throwIfAborted();
+      }
       const title =
-        source === "curseforge"
-          ? client.getQueryData<ProjectDetails>(
-              projectKey(source, kind, projectId),
-            )?.name
+        source === "curseforge" &&
+        details?.state.status === "success" &&
+        !details.isStaleByTime(SEARCH_STALE_TIME_MS)
+          ? details.state.data?.name
           : undefined;
       return listModpackVersions(source, kind, projectId, title);
     },
