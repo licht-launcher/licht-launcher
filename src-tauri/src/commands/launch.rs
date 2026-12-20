@@ -2,8 +2,8 @@ use licht_core::{
     CoreError, GameExit, GameLogEvent, SharedCache, clear_launch_lock, configured_java,
     global_launch, installed_java, load_instance, load_resolved_version_json, load_settings,
     log_codec, offline_account, parse_version, prepare_microsoft_launch, prepare_offline_launch,
-    probe_java_major, required_java_major, resolved_java_path, resolved_launch, run_game,
-    session_for_launch, write_launch_lock_for_pid,
+    probe_java_major, record_playtime, required_java_major, resolved_java_path, resolved_launch,
+    run_game, session_for_launch, write_launch_lock_for_pid,
 };
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -254,20 +254,26 @@ async fn launch_one(
             },
         );
     }
-    let exit = match running.await {
+    let finished = running.await;
+    let played = started.elapsed();
+    let exit = match finished {
         Ok(result) => {
             let exit = result?;
-            log_game_exit(Some(exit), started.elapsed());
+            log_game_exit(Some(exit), played);
             exit
         }
         Err(join_error) if join_error.is_cancelled() => {
-            log_game_exit(None, started.elapsed());
+            log_game_exit(None, played);
             GameExit { code: None }
         }
         Err(_) => {
             return Err(CoreError::Io(std::io::Error::other("launch task failed")));
         }
     };
+    // The session already happened; a failed write must not turn it into a launch error.
+    if let Err(error) = record_playtime(database, &cache.instances_dir()?, folder, played).await {
+        tracing::warn!(%error, "Could not record the time played");
+    }
     clear_launch_lock(&dir)?;
     Ok(exit)
 }

@@ -12,6 +12,7 @@ pub(super) enum Request {
     List(String, oneshot::Sender<Result<Vec<(String, Instance)>>>),
     Write(String, String, Box<Instance>, oneshot::Sender<Result<()>>),
     Delete(String, String, oneshot::Sender<Result<()>>),
+    AddPlaytime(String, String, u64, oneshot::Sender<Result<()>>),
 }
 
 fn directory(path: &Path) -> Result<String> {
@@ -68,6 +69,23 @@ impl DatabaseClient {
         response.await.map_err(|_| unavailable())?
     }
 
+    pub(crate) async fn add_instance_playtime(
+        &self,
+        path: &Path,
+        played_seconds: u64,
+    ) -> Result<()> {
+        let (directory, folder) = key(path)?;
+        let (reply, response) = oneshot::channel();
+        self.send(super::Request::Instances(Request::AddPlaytime(
+            directory,
+            folder,
+            played_seconds,
+            reply,
+        )))
+        .await?;
+        response.await.map_err(|_| unavailable())?
+    }
+
     pub(crate) async fn delete_instance_profile(&self, path: &Path) -> Result<()> {
         let (directory, folder) = key(path)?;
         let (reply, response) = oneshot::channel();
@@ -92,6 +110,10 @@ pub(super) async fn execute(connection: &mut SqliteConnection, request: Request)
         Request::Write(directory, folder, instance, reply) => respond(
             reply,
             InstanceRepository::write(connection, &directory, &folder, &instance).await,
+        ),
+        Request::AddPlaytime(directory, folder, played_seconds, reply) => respond(
+            reply,
+            InstanceRepository::add_playtime(connection, &directory, &folder, played_seconds).await,
         ),
         Request::Delete(directory, folder, reply) => respond(
             reply,

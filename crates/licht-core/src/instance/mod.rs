@@ -9,8 +9,8 @@ mod preparation;
 pub(crate) mod screenshots;
 
 pub use operations::{
-    create_instance, delete_instance, duplicate_instance, list_instances, rename_instance,
-    reset_instance_icon, set_instance_icon, touch_last_opened, update_instance,
+    create_instance, delete_instance, duplicate_instance, list_instances, record_playtime,
+    rename_instance, reset_instance_icon, set_instance_icon, touch_last_opened, update_instance,
     update_instance_version,
 };
 pub use persistence::{load_instance, parse_instance};
@@ -75,6 +75,10 @@ pub struct Instance {
     /// Last time this instance was launched (RFC 3339 UTC). Absent if never played.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_opened_at: Option<String>,
+    /// Total time the game ran from this instance. Only [`record_playtime`] adds to it;
+    /// writing the profile of an existing instance leaves the stored total alone.
+    #[serde(default)]
+    pub playtime_seconds: u64,
 }
 
 /// An instance folder and its profile.
@@ -102,6 +106,10 @@ pub struct InstanceEntry {
     pub override_jvm_arguments: bool,
     pub java_path: Option<String>,
     pub last_opened_at: Option<String>,
+    // A JSON number: decades of play stay far below 2^53 seconds.
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub playtime_seconds: u64,
     pub icon_path: Option<String>,
     /// The icon is one the user picked rather than the pack's or the default.
     #[serde(default)]
@@ -142,6 +150,7 @@ fn instance_from_template(name: String, version_id: String, template: &GlobalLau
         override_jvm_arguments: false,
         java_path: None,
         last_opened_at: None,
+        playtime_seconds: 0,
     }
 }
 
@@ -246,6 +255,7 @@ fn entry_from(dir: &Path, folder: String, instance: Instance) -> InstanceEntry {
         override_jvm_arguments: instance.override_jvm_arguments,
         java_path: instance.java_path,
         last_opened_at: instance.last_opened_at,
+        playtime_seconds: instance.playtime_seconds,
         icon_path,
         custom_icon,
     }
