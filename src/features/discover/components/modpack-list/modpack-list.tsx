@@ -77,6 +77,10 @@ export function ModpackList({
   const itemCount = useRef(items.length);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const keys = useMemo(() => items.map(modpackKey), [items]);
+  const getItemKey = useCallback(
+    (index: number) => keys[index] ?? FOOTER_KEY,
+    [keys],
+  );
   const focusedIndex = focusedKey === null ? -1 : keys.indexOf(focusedKey);
   const showFooter = hasMore || loadMoreFailed;
 
@@ -93,7 +97,7 @@ export function ModpackList({
     count: items.length + (showFooter ? 1 : 0),
     getScrollElement: () => viewportRef.current,
     estimateSize: () => ROW_ESTIMATE_PX,
-    getItemKey: (index) => keys[index] ?? FOOTER_KEY,
+    getItemKey,
     rangeExtractor,
     overscan: 4,
     initialOffset: restored?.offset ?? 0,
