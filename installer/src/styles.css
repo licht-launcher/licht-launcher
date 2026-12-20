@@ -1,0 +1,4 @@
+@import "../../src/styles/tokens.css";
+
+/* Tailwind scans the installer by default; the shared components live outside it. */
+@source "../../src/components/ui";

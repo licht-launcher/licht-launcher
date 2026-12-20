@@ -14,9 +14,11 @@ Linux, built with Tauri v2, React, TypeScript, Vite, and a Rust Cargo workspace.
 | `crates/licht-testkit` | Helpers shared by the workspace's tests, such as `LogCapture` for asserting on logs | Dev-dependency only; never shipped |
 | `src-tauri` | Startup, logging configuration, typed commands, and events | Delegates domain behavior to the core |
 | `src` | Screens, UI state, and calls to the Tauri adapter | No Minecraft domain logic |
+| `installer` | The Windows installer app: `src-tauri` runs the launcher's embedded NSIS setup silently, `src` is its window | Self-contained; reads only the launcher's design system (`src/components/ui`, theme tokens and generic `src/lib` helpers), and nothing in the launcher imports it |
 
 The workspace contains the `licht-core` library, the `licht-cli` command-line
-application, and the `licht-launcher` desktop application. Both applications call
+application, the `licht-launcher` desktop application, and the `licht-installer`
+Windows installer. Both applications call
 the same core services. Core modules include `meta`, `transfer`, `game`, `instance`,
 `runtime`, `store`, `auth`, `loaders`, and `modpacks`.
 

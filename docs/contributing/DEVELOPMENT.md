@@ -85,9 +85,11 @@ Logging goes to stderr: default INFO, `RUST_LOG` for a custom filter, or
   Keep the UI keyboard-accessible and compatible with Windows WebView2 and
   Linux WebKitGTK.
 - Generate shared Rust/TypeScript types with `ts-rs`; do not duplicate them by
-  hand. A new exported type is listed in `crates/licht-core/tests/bindings.rs`.
-  After changing one, run `pnpm bindings` to rewrite `src/lib/generated` and
-  commit the result; `pnpm check` fails while those files are out of date.
+  hand. A new exported type is listed in `crates/licht-core/tests/bindings.rs`
+  (or `installer/src-tauri/tests/bindings.rs` for the installer). After changing
+  one, run `pnpm bindings` to rewrite `src/lib/generated` and
+  `installer/src/lib/generated` and commit the result; `pnpm check` fails while
+  those files are out of date.
 - Reproduce bugs with a failing behavioral test before fixing them. Cover new
   core logic and meaningful UI interactions with automated tests. Automated
   tests must not depend on the network or a real Microsoft account.
@@ -110,6 +112,16 @@ tests). Run either half on its own when you only touched one side.
 For build/packaging changes, also run the relevant build described in the
 development environment section above. Report checks you could not run and actual
 failures; do not disable lint rules or weaken tests to obtain a passing result.
+
+### Installer
+
+`installer/` holds the Windows installer, a separate Tauri app that installs the
+launcher by running its NSIS setup silently. `pnpm installer:dev` opens it in
+development, and `pnpm installer:build` builds `target/release/licht-installer.exe`.
+Set `LICHT_INSTALLER_PAYLOAD` to the path of a launcher NSIS setup
+(`*-setup.exe`) to embed it; without it the installer says it has nothing to
+install. Both scripts point the Tauri CLI at `installer/` with `TAURI_APP_PATH`
+and `TAURI_FRONTEND_PATH`, so `pnpm dev` and `pnpm build` keep using the launcher.
 
 ### End-to-end tests
 
