@@ -13,9 +13,10 @@
       {
         "label": "main",
         "title": "Licht Launcher Setup",
-        "width": 720,
+        "width": 760,
         "height": 480,
         "resizable": false,
+        "decorations": false,
         "maximizable": false,
         "center": true
       }
