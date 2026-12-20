@@ -326,7 +326,7 @@ pub(super) async fn get_modrinth_project(
     let project_endpoint = project_endpoint(project_id)?;
     let author_url = author_search_url(project_id)?;
     let (project, author) = tokio::join!(
-        fetch_text(client, project_endpoint, "modrinth_project"),
+        fetch_text(client, project_endpoint.clone(), "modrinth_project"),
         fetch_text(client, author_url, "modrinth_author"),
     );
     let author = parse_search(&author?, kind)?
@@ -337,11 +337,23 @@ pub(super) async fn get_modrinth_project(
         .unwrap_or_default();
     let project: ProjectResponse =
         serde_json::from_str(&project?).map_err(CoreError::LoaderJson)?;
+    complete_project(client, project_endpoint, project, kind, author).await
+}
+
+async fn complete_project(
+    client: &Client,
+    project_url: Url,
+    project: ProjectResponse,
+    kind: ProjectKind,
+    author: String,
+) -> Result<ProjectDetails> {
     let narrow = ships_mods_and_data_packs(&project, kind);
     let mut details = project_details(project, kind, author)?;
     if narrow {
-        let versions = list_modrinth_versions(client, kind, project_id).await?;
+        let mut versions = fetch_versions(client, kind, project_url).await?;
         details.game_versions = shipped_game_versions(details.game_versions, &versions);
+        super::sort_versions(&mut versions);
+        details.versions = Some(versions);
     }
     Ok(details)
 }
@@ -440,6 +452,7 @@ fn project_details(
     let mut game_versions = project.game_versions;
     game_versions.reverse();
     Ok(ProjectDetails {
+        versions: None,
         id: project.id,
         source: ModpackSource::Modrinth,
         name: project.title,
@@ -507,7 +520,14 @@ pub(super) async fn list_modrinth_versions(
     kind: ProjectKind,
     project_id: &str,
 ) -> Result<Vec<ProjectVersionItem>> {
-    let mut url = project_endpoint(project_id)?;
+    fetch_versions(client, kind, project_endpoint(project_id)?).await
+}
+
+async fn fetch_versions(
+    client: &Client,
+    kind: ProjectKind,
+    mut url: Url,
+) -> Result<Vec<ProjectVersionItem>> {
     url.path_segments_mut()
         .map_err(|_| CoreError::ModpackMeta {
             detail: "modrinth_project_id".into(),
@@ -1378,6 +1398,48 @@ mod tests {
         assert_eq!(
             mods.items[0].loaders,
             vec![ModpackLoader::Fabric, ModpackLoader::Forge]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_mixed_project_returns_the_same_builds_used_for_compatibility_newest_first() {
+        let _guard = crate::test_http::lock_local_http().await;
+        let project = serde_json::from_str(
+            r#"{"id":"A","slug":"a","title":"A","description":"",
+          "project_type":"mod","loaders":["datapack","fabric"],"game_versions":["1.20.1","1.21"]}"#,
+        )
+        .expect("project");
+        let body = r#"[
+          {"id":"old","loaders":["fabric"],"game_versions":["1.20.1"]},
+          {"id":"pack","loaders":["datapack"],"game_versions":["1.21"]},
+          {"id":"new","loaders":["fabric"],"game_versions":["1.20.1"],"date_published":"2026-01-01T00:00:00Z"}
+        ]"#;
+        let (url, request) = crate::test_http::serve_once(&format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        ))
+        .await;
+        let client = Client::builder().no_proxy().build().expect("client");
+        let details = complete_project(
+            &client,
+            Url::parse(&url).expect("url"),
+            project,
+            ProjectKind::Mod,
+            String::new(),
+        )
+        .await
+        .expect("details");
+        assert!(
+            request
+                .await
+                .expect("request")
+                .starts_with("GET /file.jar/version ")
+        );
+        assert_eq!(details.game_versions, ["1.20.1"]);
+        let versions = details.versions.expect("included builds");
+        assert_eq!(
+            versions.iter().map(|v| v.id.as_str()).collect::<Vec<_>>(),
+            ["new", "old"]
         );
     }
 

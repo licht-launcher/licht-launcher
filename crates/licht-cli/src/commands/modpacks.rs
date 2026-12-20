@@ -129,6 +129,7 @@ pub async fn modpacks_versions(args: ModpacksVersionsArgs) -> licht_core::Result
         args.source.into(),
         licht_core::ProjectKind::Modpack,
         &args.project_id,
+        None,
     )
     .await?;
     for line in format_modpack_versions(&versions, args.json) {

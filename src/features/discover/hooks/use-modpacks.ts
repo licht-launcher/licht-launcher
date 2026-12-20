@@ -12,6 +12,7 @@ import {
 } from "@/api/commands";
 import { mergeSearchPages } from "@/features/discover/lib/merge-pages";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
+import type { ProjectDetails } from "@/lib/generated/ProjectDetails";
 import type { ProjectKind } from "@/lib/generated/ProjectKind";
 import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
 import type { ProjectSearchPage } from "@/lib/generated/ProjectSearchPage";
@@ -75,6 +76,22 @@ const PACK_QUERY_OPTIONS = {
   refetchOnWindowFocus: false,
 } as const;
 
+function projectKey(
+  source: ModpackSource,
+  kind: ProjectKind,
+  projectId: string,
+) {
+  return ["modpacks", "details", source, kind, projectId] as const;
+}
+
+function versionsKey(
+  source: ModpackSource,
+  kind: ProjectKind,
+  projectId: string,
+) {
+  return ["modpacks", "versions", source, kind, projectId] as const;
+}
+
 export function useProject(
   source: ModpackSource,
   kind: ProjectKind,
@@ -82,8 +99,19 @@ export function useProject(
   enabled = true,
 ) {
   return useQuery({
-    queryKey: ["modpacks", "details", source, kind, projectId],
-    queryFn: () => getProject(source, kind, projectId),
+    queryKey: projectKey(source, kind, projectId),
+    queryFn: async ({ client }) => {
+      const { versions, ...project } = await getProject(
+        source,
+        kind,
+        projectId,
+      );
+      // The versions tab uses the canonical id even when the route used a slug.
+      if (versions !== undefined) {
+        client.setQueryData(versionsKey(source, kind, project.id), versions);
+      }
+      return project;
+    },
     enabled,
     ...PACK_QUERY_OPTIONS,
   });
@@ -96,8 +124,16 @@ export function useModpackVersions(
   enabled = true,
 ) {
   return useQuery({
-    queryKey: ["modpacks", "versions", source, kind, projectId],
-    queryFn: () => listModpackVersions(source, kind, projectId),
+    queryKey: versionsKey(source, kind, projectId),
+    queryFn: ({ client }) => {
+      const title =
+        source === "curseforge"
+          ? client.getQueryData<ProjectDetails>(
+              projectKey(source, kind, projectId),
+            )?.name
+          : undefined;
+      return listModpackVersions(source, kind, projectId, title);
+    },
     enabled,
     ...PACK_QUERY_OPTIONS,
   });

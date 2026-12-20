@@ -108,14 +108,15 @@ pub(crate) fn remove_legacy_index(path: &Path) -> std::io::Result<()> {
 }
 
 /// Every version of a project that ships as `kind`, newest first (undated
-/// versions last).
+/// versions last). A known CurseForge title saves a lookup when formatting labels.
 pub async fn list_modpack_versions(
     client: &Client,
     source: ModpackSource,
     kind: ProjectKind,
     project_id: &str,
+    project_title: Option<&str>,
 ) -> Result<Vec<ProjectVersionItem>> {
-    list_versions(client, source, kind, project_id, None).await
+    list_versions(client, source, kind, project_id, None, project_title).await
 }
 
 /// [`list_modpack_versions`] narrowed to the versions that may support
@@ -128,7 +129,7 @@ pub(crate) async fn list_game_versions(
     project_id: &str,
     game_version: &str,
 ) -> Result<Vec<ProjectVersionItem>> {
-    list_versions(client, source, kind, project_id, Some(game_version)).await
+    list_versions(client, source, kind, project_id, Some(game_version), None).await
 }
 
 async fn list_versions(
@@ -137,18 +138,30 @@ async fn list_versions(
     kind: ProjectKind,
     project_id: &str,
     game_version: Option<&str>,
+    project_title: Option<&str>,
 ) -> Result<Vec<ProjectVersionItem>> {
     let mut versions = match source {
         ModpackSource::Modrinth => {
             modrinth::list_modrinth_versions(client, kind, project_id).await?
         }
         ModpackSource::Curseforge => {
-            curseforge::list_curseforge_versions(client, kind, project_id, game_version).await?
+            curseforge::list_curseforge_versions(
+                client,
+                kind,
+                project_id,
+                game_version,
+                project_title,
+            )
+            .await?
         }
     };
+    sort_versions(&mut versions);
+    Ok(versions)
+}
+
+fn sort_versions(versions: &mut [ProjectVersionItem]) {
     // RFC 3339 UTC timestamps compare correctly as text; `None` sorts last here.
     versions.sort_by(|a, b| b.published_at.cmp(&a.published_at));
-    Ok(versions)
 }
 
 /// Keeps a store pack's saved version name in line with the store: instances
@@ -171,6 +184,7 @@ pub async fn refresh_linked_modpack_version(
         linked.source,
         ProjectKind::Modpack,
         &linked.project_id,
+        None,
     )
     .await?;
     let Some(renamed) = versions
@@ -664,6 +678,7 @@ mod tests {
 
     fn details(author: &str) -> ProjectDetails {
         ProjectDetails {
+            versions: None,
             id: "fo".into(),
             source: ModpackSource::Modrinth,
             name: "Fabulously Optimized".into(),
