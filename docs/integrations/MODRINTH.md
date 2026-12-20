@@ -68,7 +68,11 @@ is considered complete.
   version lists as `required`, and theirs in turn: the version a dependency
   names when it runs on the instance, otherwise the newest release (then the
   newest beta or alpha) that does. A dependency that names only a version and no
-  project is skipped with a warning. Updating installed mods remains tracked in
+  project is skipped with a warning, and a named version that cannot be read
+  falls back to the newest compatible one. On Quilt, Quilted Fabric API stands
+  in for Fabric API. Dependencies the instance already has are
+  skipped: recorded ones, and jars `POST /v2/version_files` recognizes by SHA1.
+  Updating installed mods remains tracked in
   [Roadmap item 9.2](../ROADMAP.md#phase-9-mods-and-modpacks).
 - Automated tests use synthetic archives, metadata, and local files without
   network access. They cover parsing, overrides, paths, hashes, download-host

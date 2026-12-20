@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use reqwest::Client;
 
 use super::InstanceContentKind;
@@ -22,14 +24,17 @@ pub(super) async fn fetch_remote_metadata(
     .await
 }
 
+/// Identifies the file at `path` by its SHA1 on Modrinth, then by its fingerprint
+/// on CurseForge.
 pub(super) async fn fetch_fingerprint_metadata(
     client: &Client,
     kind: InstanceContentKind,
-    fingerprint: &str,
+    sha1: &str,
+    path: &Path,
 ) -> Option<ContentMetadata> {
     first_metadata(
-        fetch_modrinth_fingerprint(client, kind, fingerprint),
-        fetch_curseforge_fingerprint(client, kind, fingerprint),
+        fetch_modrinth_fingerprint(client, kind, sha1),
+        fetch_curseforge_fingerprint(client, kind, path),
     )
     .await
 }
