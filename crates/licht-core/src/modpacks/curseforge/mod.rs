@@ -14,6 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 use tokio::sync::OnceCell;
 
+use crate::modpacks::content_file::{ContentFile, ContentHashes};
 use crate::modpacks::types::{
     ModpackLoader, ProjectCategory, ProjectDetails, ProjectKind, ProjectListItem,
     ProjectSearchFilters, ProjectSort, ProjectVersionItem, SourcePage,
@@ -284,6 +285,67 @@ fn remaining_file_indexes(total: u64) -> Vec<u64> {
         .collect()
 }
 
+/// The file `file_id` of mod `mod_id`, for installing into an instance.
+pub(crate) async fn get_curseforge_content_file(
+    client: &Client,
+    kind: ProjectKind,
+    mod_id: &str,
+    file_id: &str,
+) -> Result<ContentFile> {
+    let key = curseforge_api_key()?;
+    let mod_id = parse_mod_id(mod_id)?;
+    let file_id = file_id.parse::<u64>().map_err(|_| CoreError::ModpackMeta {
+        detail: "invalid file identifier".into(),
+    })?;
+    let files = api::fetch_remote_files(client, &key, &[file_id]).await?;
+    content_file_from_remote(files, kind, mod_id, file_id)
+}
+
+fn content_file_from_remote(
+    files: Vec<api::RemoteFile>,
+    kind: ProjectKind,
+    mod_id: u64,
+    file_id: u64,
+) -> Result<ContentFile> {
+    let file = files
+        .into_iter()
+        .find(|file| file.file_id == file_id)
+        .ok_or(CoreError::CurseforgeFileMissing { file_id })?;
+    if file.mod_id != mod_id {
+        return Err(CoreError::ContentVersionMismatch);
+    }
+    let Some(url) = file.download_url.as_deref() else {
+        let name = if file.display_name.trim().is_empty() {
+            file.file_name
+        } else {
+            file.display_name
+        };
+        return Err(CoreError::CurseforgeDistributionDenied { mods: name });
+    };
+    let url = cdn::canonical_download_url(url)?;
+    if file.sha1.is_none() && file.md5.is_none() {
+        return Err(CoreError::ModpackMeta {
+            detail: "curseforge_hash_missing".into(),
+        });
+    }
+    let (game_versions, loaders) = api::split_game_versions(&file.game_versions, kind);
+    Ok(ContentFile {
+        file_name: file.file_name,
+        url,
+        hashes: ContentHashes::Curseforge {
+            sha1: file.sha1,
+            md5: file.md5,
+        },
+        game_versions,
+        loaders,
+    })
+}
+
+/// Downloads from the CurseForge CDN only, with the API key the API calls use.
+pub(crate) fn content_cdn_client() -> Result<Client> {
+    cdn::cdn_client(&curseforge_api_key()?)
+}
+
 fn parse_mod_id(mod_id: &str) -> Result<u64> {
     mod_id.parse::<u64>().map_err(|_| CoreError::ModpackMeta {
         detail: "invalid modpack identifier".into(),
@@ -462,6 +524,124 @@ fn parse_pack_download_url(body: &str) -> Result<String> {
 mod tests {
     use super::*;
 
+    fn content_remote(
+        mod_id: u64,
+        url: Option<&str>,
+        sha1: Option<&str>,
+        md5: Option<&str>,
+    ) -> api::RemoteFile {
+        api::RemoteFile {
+            file_id: 5,
+            mod_id,
+            file_name: "jei.jar".into(),
+            display_name: "JEI 15.2".into(),
+            file_date: None,
+            size: 10,
+            sha1: sha1.map(str::to_string),
+            md5: md5.map(str::to_string),
+            download_url: url.map(str::to_string),
+            game_versions: vec![
+                "1.20.1".into(),
+                "Forge".into(),
+                "NeoForge".into(),
+                "Client".into(),
+            ],
+        }
+    }
+
+    #[test]
+    fn reads_a_content_file_with_its_versions_loaders_and_hashes() {
+        let sha1 = "a".repeat(40);
+        let file = content_file_from_remote(
+            vec![content_remote(
+                9,
+                Some("https://edge.forgecdn.net/files/1/2/jei.jar?api-key=secret"),
+                Some(&sha1),
+                None,
+            )],
+            ProjectKind::Mod,
+            9,
+            5,
+        )
+        .expect("file");
+        assert_eq!(file.file_name, "jei.jar");
+        assert_eq!(file.url, "https://edge.forgecdn.net/files/1/2/jei.jar");
+        assert_eq!(
+            file.hashes,
+            ContentHashes::Curseforge {
+                sha1: Some(sha1),
+                md5: None
+            }
+        );
+        assert_eq!(file.game_versions, vec!["1.20.1".to_string()]);
+        assert_eq!(
+            file.loaders,
+            vec![ModpackLoader::Forge, ModpackLoader::Neoforge]
+        );
+    }
+
+    #[test]
+    fn refuses_a_content_file_of_another_mod_or_one_that_is_missing() {
+        let remote = || {
+            content_remote(
+                8,
+                Some("https://edge.forgecdn.net/f/a.jar"),
+                Some(&"a".repeat(40)),
+                None,
+            )
+        };
+        assert!(matches!(
+            content_file_from_remote(vec![remote()], ProjectKind::Mod, 9, 5),
+            Err(CoreError::ContentVersionMismatch)
+        ));
+        assert!(matches!(
+            content_file_from_remote(vec![remote()], ProjectKind::Mod, 8, 6),
+            Err(CoreError::CurseforgeFileMissing { file_id: 6 })
+        ));
+    }
+
+    #[test]
+    fn refuses_a_content_file_without_distribution_a_cdn_host_or_a_hash() {
+        let sha1 = "a".repeat(40);
+        match content_file_from_remote(
+            vec![content_remote(9, None, Some(&sha1), None)],
+            ProjectKind::Mod,
+            9,
+            5,
+        ) {
+            Err(CoreError::CurseforgeDistributionDenied { mods }) => assert_eq!(mods, "JEI 15.2"),
+            other => panic!("expected distribution to be denied, got {other:?}"),
+        }
+        assert!(matches!(
+            content_file_from_remote(
+                vec![content_remote(
+                    9,
+                    Some("https://evil.example/jei.jar"),
+                    Some(&sha1),
+                    None
+                )],
+                ProjectKind::Mod,
+                9,
+                5,
+            ),
+            Err(CoreError::CurseforgeDownloadHost)
+        ));
+        let unhashed = content_file_from_remote(
+            vec![content_remote(
+                9,
+                Some("https://edge.forgecdn.net/f/a.jar"),
+                None,
+                None,
+            )],
+            ProjectKind::Mod,
+            9,
+            5,
+        );
+        assert!(
+            matches!(unhashed, Err(CoreError::ModpackMeta { detail }) if detail == "curseforge_hash_missing")
+        );
+    }
+
     fn remote_file(display_name: &str) -> api::RemoteFile {
         api::RemoteFile {
             file_id: 2,
@@ -473,6 +653,7 @@ mod tests {
             sha1: None,
             md5: None,
             download_url: None,
+            game_versions: Vec::new(),
         }
     }
 

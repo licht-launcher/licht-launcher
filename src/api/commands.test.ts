@@ -34,6 +34,7 @@ import {
   getSettings,
   getStartupProgress,
   installAppUpdate,
+  installInstanceContent,
   installModpackFiles,
   installRecommendedJava,
   installVersion,
@@ -336,6 +337,20 @@ describe("launcher commands", () => {
       source: "curseforge",
       kind: "modpack",
       projectId: "381671",
+    });
+    await installInstanceContent({
+      folder: "Survival",
+      source: "curseforge",
+      kind: "mod",
+      projectId: "238222",
+      versionId: "5101366",
+    });
+    expect(invoke).toHaveBeenCalledWith("install_instance_content", {
+      folder: "Survival",
+      source: "curseforge",
+      kind: "mod",
+      projectId: "238222",
+      versionId: "5101366",
     });
     await listModpackVersions("modrinth", "datapack", "ABC");
     expect(invoke).toHaveBeenCalledWith("list_modpack_versions", {

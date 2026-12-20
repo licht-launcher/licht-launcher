@@ -212,6 +212,18 @@ pub enum CoreError {
     CurseforgeDistributionDenied { mods: String },
     #[error("curseforge file was not found: {file_id}")]
     CurseforgeFileMissing { file_id: u64 },
+    #[error("only mods, resource packs and shaders can be installed into an instance")]
+    ContentKindUnsupported,
+    #[error("this instance's Minecraft version and loader are unknown; finish installing it first")]
+    InstancePlatformUnknown,
+    #[error("this version does not support the instance's Minecraft version or loader")]
+    ContentIncompatible,
+    #[error("a different file named {name} is already in this instance")]
+    ContentFileExists { name: String },
+    #[error("this version belongs to another project")]
+    ContentVersionMismatch,
+    #[error("modrinth download host is not allowed")]
+    ModrinthDownloadHost,
     #[error("modpack archive is invalid")]
     ModpackArchive,
     #[error(

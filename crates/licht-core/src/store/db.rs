@@ -10,7 +10,7 @@ use super::repositories::metadata::MetadataRepository;
 use crate::{CoreError, Result, SharedCache};
 
 const DB_FILE: &str = "licht.db";
-const SCHEMA_VERSION: u32 = 15;
+const SCHEMA_VERSION: u32 = 16;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 // The database actor keeps one connection; the rest serve short reads and writes.
 const MAX_CONNECTIONS: u32 = 4;
@@ -372,6 +372,24 @@ async fn migrate(connection: &mut SqliteConnection) -> Result<()> {
                 PRIMARY KEY (instances_directory, instance_folder, relative_path)
             );
             PRAGMA user_version = 15;",
+        )
+        .execute(&mut *transaction)
+        .await?;
+    }
+    if version < 16 {
+        // Where content the user installed from a store came from. A row describes the file
+        // at `relative_path` (its enabled name) only while that file still has `sha1`.
+        sqlx::raw_sql(
+            "CREATE TABLE instance_content_sources (
+                instances_directory TEXT NOT NULL, instance_folder TEXT NOT NULL,
+                relative_path TEXT NOT NULL,
+                source TEXT NOT NULL CHECK(source IN ('modrinth', 'curseforge')),
+                project_id TEXT NOT NULL CHECK(trim(project_id) <> ''),
+                version_id TEXT NOT NULL CHECK(trim(version_id) <> ''),
+                sha1 TEXT NOT NULL CHECK(length(sha1) = 40 AND sha1 NOT GLOB '*[^0-9a-f]*'),
+                PRIMARY KEY (instances_directory, instance_folder, relative_path)
+            );
+            PRAGMA user_version = 16;",
         )
         .execute(&mut *transaction)
         .await?;

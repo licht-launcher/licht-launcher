@@ -2,6 +2,7 @@
 
 mod archive;
 mod archive_details;
+pub(crate) mod content_file;
 pub(crate) mod curseforge;
 mod description;
 mod discovery;

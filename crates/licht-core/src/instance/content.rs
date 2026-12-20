@@ -8,6 +8,7 @@ use crate::{DatabaseClient, Result, SharedCache};
 
 mod files;
 mod fingerprints;
+mod install;
 mod metadata;
 mod modpack;
 mod providers;
@@ -15,6 +16,7 @@ mod types;
 
 pub(crate) use files::DISABLED_SUFFIX;
 pub use files::{list_instance_content, remove_instance_content, set_instance_content_enabled};
+pub use install::{ContentVersion, install_content_version};
 pub use types::{InstanceContentEntry, InstanceContentKind, InstanceContentUpdate};
 
 use files::instance_root;
