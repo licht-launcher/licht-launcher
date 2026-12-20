@@ -234,7 +234,9 @@ async fn launch_one(
     sessions
         .attach_live(folder, running.abort_handle())
         .map_err(|message| CoreError::Io(std::io::Error::other(message)))?;
-    if let Ok(pid) = pid_rx.await {
+    // The PID arrives only once the process spawned, so only then is there a session to record.
+    let spawned = pid_rx.await.ok();
+    if let Some(pid) = spawned {
         tracing::info!(pid, "Game started");
         if let Err(error) = write_launch_lock_for_pid(&dir, pid) {
             tracing::warn!(error = %error, folder, "could not write launch lock");
@@ -256,6 +258,13 @@ async fn launch_one(
     }
     let finished = running.await;
     let played = started.elapsed();
+    // Record before reading the result: the game ran even when the task ended in an error.
+    // A failed write must not turn the session into a launch error.
+    if spawned.is_some()
+        && let Err(error) = record_playtime(database, &cache.instances_dir()?, folder, played).await
+    {
+        tracing::warn!(%error, "Could not record the time played");
+    }
     let exit = match finished {
         Ok(result) => {
             let exit = result?;
@@ -270,10 +279,6 @@ async fn launch_one(
             return Err(CoreError::Io(std::io::Error::other("launch task failed")));
         }
     };
-    // The session already happened; a failed write must not turn it into a launch error.
-    if let Err(error) = record_playtime(database, &cache.instances_dir()?, folder, played).await {
-        tracing::warn!(%error, "Could not record the time played");
-    }
     clear_launch_lock(&dir)?;
     Ok(exit)
 }
