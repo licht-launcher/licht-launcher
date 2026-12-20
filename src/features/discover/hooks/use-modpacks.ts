@@ -1,4 +1,8 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
 
 import {
   getProject,
@@ -10,6 +14,7 @@ import { mergeSearchPages } from "@/features/discover/lib/merge-pages";
 import type { ModpackSource } from "@/lib/generated/ModpackSource";
 import type { ProjectKind } from "@/lib/generated/ProjectKind";
 import type { ProjectSearchFilters } from "@/lib/generated/ProjectSearchFilters";
+import type { ProjectSearchPage } from "@/lib/generated/ProjectSearchPage";
 
 /** Loaded results stay fresh long enough to come back from a pack's page. */
 const SEARCH_STALE_TIME_MS = 5 * 60_000;
@@ -21,6 +26,15 @@ export function useModpackSources() {
     queryFn: listModpackSources,
     staleTime: Number.POSITIVE_INFINITY,
   });
+}
+
+function selectSearchResults({ pages }: InfiniteData<ProjectSearchPage>) {
+  return {
+    items: mergeSearchPages(pages),
+    unavailableSources: [
+      ...new Set(pages.flatMap((page) => page.unavailableSources)),
+    ],
+  };
 }
 
 /**
@@ -44,12 +58,7 @@ export function useModpackSearch(
       lastPageParam < Math.max(...pages.map((page) => page.pageCount))
         ? lastPageParam + 1
         : undefined,
-    select: (data) => ({
-      items: mergeSearchPages(data.pages),
-      unavailableSources: [
-        ...new Set(data.pages.flatMap((page) => page.unavailableSources)),
-      ],
-    }),
+    select: selectSearchResults,
     staleTime: SEARCH_STALE_TIME_MS,
     // A refetch reloads every loaded page in turn, two APIs each; a new
     // search or a remount after `staleTime` is enough to refresh results.

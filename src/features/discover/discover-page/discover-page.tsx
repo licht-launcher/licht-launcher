@@ -38,6 +38,29 @@ function unavailableNotice(sources: readonly ModpackSource[]): string {
   return `${names} results couldn't load right now. Showing the rest.`;
 }
 
+function SearchInput({
+  noun,
+  query,
+  onSearch,
+}: {
+  noun: string;
+  query: string;
+  onSearch: (query: string) => void;
+}) {
+  const { draft, change } = useSearchDraft(query, onSearch);
+  return (
+    <Input
+      type="search"
+      size="sm"
+      aria-label={`Search ${noun}`}
+      placeholder={`Search ${noun}`}
+      startIcon={<SearchIcon />}
+      value={draft}
+      onChange={(event) => change(event.target.value)}
+    />
+  );
+}
+
 /**
  * Store listing of Modrinth and CurseForge projects that loads as you scroll,
  * with one tab per kind of project.
@@ -76,8 +99,6 @@ export function DiscoverPage({
     () => void fetchNextPage({ cancelRefetch: false }),
     [fetchNextPage],
   );
-  const { draft, change } = useSearchDraft(query, onSearch);
-
   return (
     <div className={discoverPageStyles.root}>
       <header className={discoverPageStyles.header}>
@@ -91,15 +112,7 @@ export function DiscoverPage({
             onChange={(sort) => onFiltersChange({ ...filters, sort })}
           />
           <div className={discoverPageStyles.search}>
-            <Input
-              type="search"
-              size="sm"
-              aria-label={`Search ${noun}`}
-              placeholder={`Search ${noun}`}
-              startIcon={<SearchIcon />}
-              value={draft}
-              onChange={(event) => change(event.target.value)}
-            />
+            <SearchInput noun={noun} query={query} onSearch={onSearch} />
           </div>
         </div>
       </header>

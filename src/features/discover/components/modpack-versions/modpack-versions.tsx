@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { DownloadIcon, LayersIcon, TriangleAlertIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -102,11 +102,15 @@ function VersionTable({
   const viewportRef = useRef<HTMLDivElement>(null);
   // One clock per table, so every row's "… ago" counts from the same moment.
   const [now] = useState(() => Date.now());
+  const getItemKey = useCallback(
+    (index: number) => versions[index]?.id ?? index,
+    [versions],
+  );
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLTableRowElement>({
     count: versions.length,
     getScrollElement: () => viewportRef.current,
     estimateSize: () => ROW_ESTIMATE_PX,
-    getItemKey: (index) => versions[index]?.id ?? index,
+    getItemKey,
     overscan: 6,
   });
 

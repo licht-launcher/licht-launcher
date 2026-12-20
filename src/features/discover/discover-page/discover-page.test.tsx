@@ -140,14 +140,31 @@ describe("Discover page", () => {
     });
   });
 
-  it("searches once typing pauses", async () => {
-    mockSearch(() => Promise.resolve(modpackSearchPage({ pageCount: 1 })));
+  it("keeps the current results while typing and replaces them once typing pauses", async () => {
+    mockDiscover((command, args) => {
+      if (command !== "search_projects") return undefined;
+      const query =
+        args && typeof args === "object" && "query" in args ? args.query : "";
+      return Promise.resolve(
+        modpackSearchPage({
+          pageCount: 1,
+          items: [
+            query === "cobble"
+              ? modpackListItem({ id: "42", name: "Cobble Pack" })
+              : modpackListItem({ name: "Initial Pack" }),
+          ],
+        }),
+      );
+    });
     const { router } = await renderAt("/discover/modpacks");
 
-    fireEvent.change(
-      await screen.findByRole("searchbox", { name: "Search modpacks" }),
-      { target: { value: " cobble " } },
-    );
+    const initial = await screen.findByRole("link", { name: /Initial Pack/ });
+    const input = screen.getByRole("searchbox", { name: "Search modpacks" });
+    fireEvent.change(input, { target: { value: "cob" } });
+    fireEvent.change(input, { target: { value: " cobble " } });
+    expect(input).toHaveValue(" cobble ");
+    expect(initial).toBeInTheDocument();
+    expect(searchCalls()).toHaveLength(1);
 
     await waitFor(() =>
       expect(router.state.location.search).toEqual({ q: "cobble" }),
@@ -158,6 +175,11 @@ describe("Discover page", () => {
         { query: "cobble", page: 1, filters: DEFAULT_SEARCH_FILTERS },
       ]),
     );
+    expect(
+      await screen.findByRole("link", { name: /Cobble Pack/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Initial Pack/ })).toBeNull();
+    expect(searchCalls()).toHaveLength(2);
   });
 
   it("loads the following pages as the end of the list comes into view", async () => {
