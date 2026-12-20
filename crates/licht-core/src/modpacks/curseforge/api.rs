@@ -429,6 +429,7 @@ pub(super) fn parse_mod(
         source_url: None,
     });
     Ok(ProjectDetails {
+        versions: None,
         id: project.id.to_string(),
         source: ModpackSource::Curseforge,
         name: project.name,

@@ -104,6 +104,10 @@ pub struct ProjectDetails {
     pub project_url: Option<String>,
     pub links: ProjectLinks,
     pub description_html: String,
+    // Compatibility checks on mixed Modrinth projects already fetch the full list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub versions: Option<Vec<ProjectVersionItem>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -48,11 +48,12 @@ pub async fn list_modpack_versions(
     source: String,
     kind: ProjectKind,
     project_id: String,
+    project_title: Option<String>,
 ) -> Result<Vec<ProjectVersionItem>, String> {
     let source =
         ModpackSource::parse(&source).ok_or_else(|| "unknown modpack source".to_string())?;
     let client = http_client().map_err(failure)?;
-    licht_core::list_modpack_versions(&client, source, kind, &project_id)
+    licht_core::list_modpack_versions(&client, source, kind, &project_id, project_title.as_deref())
         .await
         .map_err(failure)
 }

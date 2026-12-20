@@ -254,18 +254,42 @@ pub(super) async fn list_curseforge_versions(
     kind: ProjectKind,
     mod_id: &str,
     game_version: Option<&str>,
+    project_title: Option<&str>,
 ) -> Result<Vec<ProjectVersionItem>> {
     let key = curseforge_api_key()?;
-    let key = key.as_str();
     let mod_id = parse_mod_id(mod_id)?;
+    list_versions_at(
+        client,
+        &key,
+        MOD_URL,
+        mod_id,
+        kind,
+        game_version,
+        project_title,
+    )
+    .await
+}
+
+async fn list_versions_at(
+    client: &Client,
+    key: &str,
+    base_url: &str,
+    mod_id: u64,
+    kind: ProjectKind,
+    game_version: Option<&str>,
+    project_title: Option<&str>,
+) -> Result<Vec<ProjectVersionItem>> {
     let filter = game_version_filter(game_version);
     let filter = filter.as_str();
     let fetch_page = move |index: u64| async move {
         let url =
-            format!("{MOD_URL}/{mod_id}/files?index={index}&pageSize={FILES_PAGE_SIZE}{filter}");
+            format!("{base_url}/{mod_id}/files?index={index}&pageSize={FILES_PAGE_SIZE}{filter}");
         api::get_api(client, key, &url, "curseforge_files").await
     };
-    let (first, title) = tokio::join!(fetch_page(0), fetch_pack_title(client, key, mod_id));
+    let (first, title) = tokio::join!(
+        fetch_page(0),
+        resolve_pack_title(client, key, base_url, mod_id, project_title)
+    );
     let title = title_or_none(title, mod_id);
     let title = title.as_str();
     let first = api::parse_versions(&first?, title, kind)?;
@@ -442,7 +466,7 @@ pub(super) async fn download_curseforge_pack_to(
         .metadata(async {
             let (files, title) = tokio::join!(
                 api::fetch_remote_files(client, &key, &file_ids),
-                fetch_pack_title(client, &key, project),
+                resolve_pack_title(client, &key, MOD_URL, project, None),
             );
             Ok::<_, CoreError>((files?, title_or_none(title, project)))
         })
@@ -543,11 +567,20 @@ fn title_or_none(title: Result<String>, mod_id: u64) -> String {
     })
 }
 
-async fn fetch_pack_title(client: &Client, key: &str, mod_id: u64) -> Result<String> {
+async fn resolve_pack_title(
+    client: &Client,
+    key: &str,
+    base_url: &str,
+    mod_id: u64,
+    known_title: Option<&str>,
+) -> Result<String> {
+    if let Some(title) = known_title.map(str::trim).filter(|title| !title.is_empty()) {
+        return Ok(title.to_owned());
+    }
     let body = api::get_api(
         client,
         key,
-        &format!("{MOD_URL}/{mod_id}"),
+        &format!("{base_url}/{mod_id}"),
         "curseforge_mod",
     )
     .await?;
@@ -577,6 +610,58 @@ fn parse_pack_download_url(body: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_known_project_title_only_needs_the_files_request() {
+        let _guard = crate::test_http::lock_local_http().await;
+        let body = r#"{"data":[{"id":1,"displayName":"Homestead 2.0","fileName":"pack.zip","gameVersions":[]}]}"#;
+        let (base, request) = crate::test_http::serve_once(&format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        ))
+        .await;
+        let client = Client::builder().no_proxy().build().expect("client");
+        let versions = list_versions_at(
+            &client,
+            "test",
+            &base,
+            42,
+            ProjectKind::Modpack,
+            None,
+            Some("Homestead"),
+        )
+        .await
+        .expect("versions");
+        assert!(
+            request
+                .await
+                .expect("request")
+                .starts_with("GET /file.jar/42/files?")
+        );
+        assert_eq!(versions[0].name, "2.0");
+    }
+
+    #[tokio::test]
+    async fn a_missing_or_blank_title_still_fetches_the_project() {
+        let _guard = crate::test_http::lock_local_http().await;
+        let client = Client::builder().no_proxy().build().expect("client");
+        let body = r#"{"data":{"name":"Homestead"}}"#;
+        for title in [None, Some("  ")] {
+            let (base, request) = crate::test_http::serve_once(&format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            ))
+            .await;
+            let result = resolve_pack_title(&client, "test", &base, 42, title).await;
+            assert_eq!(result.expect("title"), "Homestead");
+            assert!(
+                request
+                    .await
+                    .expect("request")
+                    .starts_with("GET /file.jar/42 ")
+            );
+        }
+    }
 
     fn content_remote(
         mod_id: u64,

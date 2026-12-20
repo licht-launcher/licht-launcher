@@ -5,6 +5,7 @@ import type { ProjectCategory } from "./ProjectCategory";
 import type { ProjectImage } from "./ProjectImage";
 import type { ProjectLicense } from "./ProjectLicense";
 import type { ProjectLinks } from "./ProjectLinks";
+import type { ProjectVersionItem } from "./ProjectVersionItem";
 
 /**
  * One modpack's store page data. `description_html` is already sanitized,
@@ -34,4 +35,4 @@ updatedAt: string | null,
 /**
  * Images in the order the source lists them.
  */
-gallery: Array<ProjectImage>, projectUrl: string | null, links: ProjectLinks, descriptionHtml: string, };
+gallery: Array<ProjectImage>, projectUrl: string | null, links: ProjectLinks, descriptionHtml: string, versions?: Array<ProjectVersionItem>, };

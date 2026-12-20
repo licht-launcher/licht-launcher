@@ -208,8 +208,14 @@ export function listModpackVersions(
   source: ModpackSource,
   kind: ProjectKind,
   projectId: string,
+  projectTitle?: string,
 ): Promise<ProjectVersionItem[]> {
-  return invoke("list_modpack_versions", { source, kind, projectId });
+  return invoke("list_modpack_versions", {
+    source,
+    kind,
+    projectId,
+    projectTitle,
+  });
 }
 
 export function createInstanceFromModpack(input: {

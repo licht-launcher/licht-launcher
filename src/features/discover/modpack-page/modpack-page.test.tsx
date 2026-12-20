@@ -207,6 +207,51 @@ describe("Modpack page", () => {
     );
   });
 
+  it("uses the versions returned with a mixed Modrinth project on both tabs", async () => {
+    mockListLayout();
+    mockModpack(() =>
+      Promise.resolve(
+        modpackDetails({ versions: modpackVersions().slice(0, 1) }),
+      ),
+    );
+    await renderAt("/discover/mods/modrinth/AANobbMI");
+
+    const tab = await screen.findByRole("tab", { name: "Versions 1" });
+    fireEvent.mouseDown(tab);
+    expect(await screen.findByText("7.0.0")).toBeInTheDocument();
+    expect(invoke).not.toHaveBeenCalledWith(
+      "list_modpack_versions",
+      expect.anything(),
+    );
+  });
+
+  it("keeps an empty list of matching builds without fetching versions again", async () => {
+    mockModpack(() => Promise.resolve(modpackDetails({ versions: [] })));
+    await renderAt("/discover/mods/modrinth/1KVo5zza");
+
+    expect(
+      await screen.findByRole("tab", { name: "Versions 0" }),
+    ).toBeInTheDocument();
+    expect(invoke).not.toHaveBeenCalledWith(
+      "list_modpack_versions",
+      expect.anything(),
+    );
+  });
+
+  it("passes the loaded CurseForge title when requesting files", async () => {
+    const project = modpackDetails({ source: "curseforge", id: "381671" });
+    mockModpack(() => Promise.resolve(project));
+    await renderAt("/discover/modpacks/curseforge/381671");
+
+    await screen.findByRole("tab", { name: "Versions 2" });
+    expect(invoke).toHaveBeenCalledWith("list_modpack_versions", {
+      source: project.source,
+      kind: "modpack",
+      projectId: project.id,
+      projectTitle: project.name,
+    });
+  });
+
   it("does not reload the pack or its versions when the window regains focus", async () => {
     mockModpack(() => Promise.resolve(modpackDetails()));
     await renderAt("/discover/modpacks/modrinth/1KVo5zza");
