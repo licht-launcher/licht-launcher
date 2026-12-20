@@ -57,8 +57,7 @@ fn source_name(source: ModpackSource) -> &'static str {
 pub(crate) struct ContentSourceRepository;
 
 impl ContentSourceRepository {
-    /// Recorded origins, stale ones included. Only tests read them until updates do.
-    #[cfg(test)]
+    /// Recorded origins of one instance's files, stale ones included.
     pub async fn list(
         connection: &mut SqliteConnection,
         directory: &str,

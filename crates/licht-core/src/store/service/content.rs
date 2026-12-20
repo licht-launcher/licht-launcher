@@ -30,6 +30,7 @@ pub(super) enum Request {
         replaced: Vec<String>,
         reply: oneshot::Sender<Result<()>>,
     },
+    InstanceSources(String, String, oneshot::Sender<Result<Vec<ContentSource>>>),
     ProjectSources(
         String,
         ModpackSource,
@@ -97,6 +98,22 @@ impl DatabaseClient {
             replaced,
             reply,
         }))
+        .await?;
+        response.await.map_err(|_| unavailable())?
+    }
+
+    /// Every recorded file of one instance, stale ones included.
+    pub(crate) async fn instance_content_sources(
+        &self,
+        instances: &Path,
+        folder: &str,
+    ) -> Result<Vec<ContentSource>> {
+        let (reply, response) = oneshot::channel();
+        self.send(super::Request::Content(Request::InstanceSources(
+            directory(instances)?,
+            folder.to_string(),
+            reply,
+        )))
         .await?;
         response.await.map_err(|_| unavailable())?
     }
@@ -176,6 +193,10 @@ pub(super) async fn execute(connection: &mut SqliteConnection, request: Request)
             .await;
             respond(reply, result);
         }
+        Request::InstanceSources(directory, folder, reply) => respond(
+            reply,
+            ContentSourceRepository::list(connection, &directory, &folder).await,
+        ),
         Request::ProjectSources(directory, source, project_id, reply) => respond(
             reply,
             ContentSourceRepository::project(connection, &directory, source, &project_id).await,

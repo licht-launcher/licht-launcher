@@ -64,8 +64,11 @@ is considered complete.
 
 - Pack file downloads accept only `cdn.modrinth.com`. GitHub, GitLab, and
   CurseForge CDN URLs inside `.mrpack` files are not accepted.
-- Modpack dependency selection is distinct from installing/updating individual
-  mods and resolving their dependencies. That work remains tracked in
+- Installing a mod from Discover also installs the Modrinth projects its
+  version lists as `required`, and theirs in turn: the version a dependency
+  names when it runs on the instance, otherwise the newest release (then the
+  newest beta or alpha) that does. A dependency that names only a version and no
+  project is skipped with a warning. Updating installed mods remains tracked in
   [Roadmap item 9.2](../ROADMAP.md#phase-9-mods-and-modpacks).
 - Automated tests use synthetic archives, metadata, and local files without
   network access. They cover parsing, overrides, paths, hashes, download-host

@@ -235,7 +235,9 @@ so disabling the file does not change its row.
 
 A row describes the file at its path only while that file still has the recorded
 SHA1; readers ignore a row whose file is gone or changed. Installing again at the
-same path replaces its row. Installing another version of a project deletes the
+same path replaces its row. Installing a mod skips each required dependency whose
+project has an unchanged recorded file of the same store in the instance, enabled
+or not. Installing another version of a project deletes the
 unchanged files of its other recorded versions in that instance and their rows, in
 the same transaction as the new row; a file under the new name is moved aside
 while the new one downloads and put back if that fails. Deleting or duplicating an instance deletes or copies

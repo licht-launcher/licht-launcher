@@ -111,7 +111,7 @@ function mockModInstall() {
         },
       ]);
     }
-    if (command === "install_instance_content") return Promise.resolve();
+    if (command === "install_instance_content") return Promise.resolve([]);
     return undefined;
   });
 }

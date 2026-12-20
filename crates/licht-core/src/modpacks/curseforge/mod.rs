@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 use tokio::sync::OnceCell;
 
-use crate::modpacks::content_file::{ContentFile, ContentHashes};
+use crate::modpacks::content_file::{ContentDependency, ContentFile, ContentHashes};
 use crate::modpacks::types::{
     ModpackLoader, ProjectCategory, ProjectDetails, ProjectKind, ProjectListItem,
     ProjectSearchFilters, ProjectSort, ProjectVersionItem, SourcePage,
@@ -329,6 +329,14 @@ fn content_file_from_remote(
         });
     }
     let (game_versions, loaders) = api::split_game_versions(&file.game_versions, kind);
+    let dependencies = file
+        .required_mods
+        .iter()
+        .map(|mod_id| ContentDependency {
+            project_id: mod_id.to_string(),
+            version_id: None,
+        })
+        .collect();
     Ok(ContentFile {
         file_name: file.file_name,
         url,
@@ -338,6 +346,7 @@ fn content_file_from_remote(
         },
         game_versions,
         loaders,
+        dependencies,
     })
 }
 
@@ -546,6 +555,7 @@ mod tests {
                 "NeoForge".into(),
                 "Client".into(),
             ],
+            required_mods: vec![238222],
         }
     }
 
@@ -577,6 +587,13 @@ mod tests {
         assert_eq!(
             file.loaders,
             vec![ModpackLoader::Forge, ModpackLoader::Neoforge]
+        );
+        assert_eq!(
+            file.dependencies,
+            vec![ContentDependency {
+                project_id: "238222".into(),
+                version_id: None,
+            }]
         );
     }
 
@@ -654,6 +671,7 @@ mod tests {
             md5: None,
             download_url: None,
             game_versions: Vec::new(),
+            required_mods: Vec::new(),
         }
     }
 

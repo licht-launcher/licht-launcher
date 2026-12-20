@@ -220,6 +220,12 @@ pub enum CoreError {
     ContentIncompatible,
     #[error("a different file named {name} is already in this instance")]
     ContentFileExists { name: String },
+    #[error(
+        "{name} is required but has no version for this instance's Minecraft version and loader"
+    )]
+    ContentDependencyUnavailable { name: String },
+    #[error("this mod requires too many other mods to install them automatically")]
+    ContentDependencyLimit,
     #[error("this version belongs to another project")]
     ContentVersionMismatch,
     #[error("modrinth download host is not allowed")]

@@ -8,8 +8,8 @@ import type { ProjectDetails } from "@/lib/generated/ProjectDetails";
 import type { ProjectKind } from "@/lib/generated/ProjectKind";
 
 /**
- * Installs one version of a mod, resource pack or shader into an instance, then
- * reloads that instance's content list.
+ * Installs one version of a mod, resource pack or shader, and the mods it
+ * requires, into an instance, then reloads that instance's content list.
  */
 export function useInstallContent(
   project: ProjectDetails,
@@ -31,15 +31,24 @@ export function useInstallContent(
         projectId: project.id,
         versionId: input.versionId,
       }),
-    onSuccess: (_, input) => {
+    onSuccess: (dependencies, input) => {
       void queryClient.invalidateQueries({
         queryKey: instanceContentKey(input.folder),
       });
-      toast.success(`Installed ${project.name} in ${input.instanceName}.`);
+      toast.success(
+        `Installed ${project.name}${withDependencies(dependencies.length)} in ${input.instanceName}.`,
+      );
       onInstalled();
     },
     onError: (error: unknown) => {
       toast.error(friendlyError(messageOf(error)));
     },
   });
+}
+
+function withDependencies(count: number): string {
+  if (count === 0) {
+    return "";
+  }
+  return ` and ${count} ${count === 1 ? "dependency" : "dependencies"}`;
 }

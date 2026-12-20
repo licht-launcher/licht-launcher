@@ -19,7 +19,7 @@ import { ContentInstallDialog } from "./content-install-dialog";
 
 const { listContentTargets, installInstanceContent } = vi.hoisted(() => ({
   listContentTargets: vi.fn<() => Promise<ContentTarget[]>>(),
-  installInstanceContent: vi.fn<() => Promise<void>>(),
+  installInstanceContent: vi.fn<() => Promise<string[]>>(),
 }));
 
 vi.mock("@/api/commands", () => ({
@@ -135,7 +135,7 @@ describe("ContentInstallDialog", () => {
 
   it("installs the instance's version and closes", async () => {
     listContentTargets.mockResolvedValue(targets);
-    installInstanceContent.mockResolvedValue();
+    installInstanceContent.mockResolvedValue([]);
     const onOpenChange = renderDialog();
 
     fireEvent.click(
@@ -151,6 +151,24 @@ describe("ContentInstallDialog", () => {
       versionId: "v7",
     });
     expect(toast.success).toHaveBeenCalledWith("Installed Sodium in Survival.");
+  });
+
+  it.each([
+    [["fabric-api.jar"], "Installed Sodium and 1 dependency in Survival."],
+    [
+      ["fabric-api.jar", "cloth-config.jar"],
+      "Installed Sodium and 2 dependencies in Survival.",
+    ],
+  ])("counts the dependencies it installed", async (installed, message) => {
+    listContentTargets.mockResolvedValue(targets);
+    installInstanceContent.mockResolvedValue(installed);
+    renderDialog();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Install in Survival" }),
+    );
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(message));
   });
 
   it("stays open and reports a failed install", async () => {
