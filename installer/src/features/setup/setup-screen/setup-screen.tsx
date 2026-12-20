@@ -95,6 +95,10 @@ function SetupFlow({ state }: { state: InstallerState }) {
         phase="failed"
         error={[messageOf(install.error), closeError].filter(Boolean).join(" ")}
         onRetry={() => start(chosen)}
+        onChangeOptions={() => {
+          install.reset();
+          setCustomizing(true);
+        }}
         onClose={() => close.mutate()}
       />
     );

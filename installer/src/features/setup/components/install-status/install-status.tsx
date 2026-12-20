@@ -18,6 +18,7 @@ type Status =
       phase: "failed";
       error: string;
       onRetry: () => void;
+      onChangeOptions: () => void;
       onClose: () => void;
     };
 
@@ -76,6 +77,14 @@ export function InstallStatus(status: Status) {
       <div className={styles.actions}>
         <Button type="button" size="lg" onClick={status.onRetry}>
           Try again
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          onClick={status.onChangeOptions}
+        >
+          Change options
         </Button>
         <Button
           type="button"
