@@ -6,6 +6,7 @@ use reqwest::Client;
 use super::InstanceContentKind;
 use super::dependencies::{StoreDependencies, resolve_dependencies};
 use super::files::{DISABLED_SUFFIX, content_directory, content_file, instance_root};
+use super::identify::{identified_projects, unrecorded_mods};
 use super::sources::{InstalledCopy, installed_copies};
 use crate::modpacks::content_file::{ContentFile, place_content_file, resolve_content_file};
 use crate::path_component::path_component_safe;
@@ -61,7 +62,7 @@ pub async fn install_content_version(
         folder,
     };
     let dependencies = if version.kind == ProjectKind::Mod && !file.dependencies.is_empty() {
-        let present = present_projects(&target, version.source).await?;
+        let present = present_projects(&target, client, version.source).await?;
         let store = StoreDependencies {
             client,
             source: version.source,
@@ -95,9 +96,29 @@ struct Target<'a> {
     folder: &'a str,
 }
 
-/// The projects of `source` the instance has, as recorded and still unchanged on
-/// disk, enabled or not.
-async fn present_projects(target: &Target<'_>, source: ModpackSource) -> Result<HashSet<String>> {
+/// The projects of `source` the instance has, enabled or not: those recorded with
+/// their file unchanged, and those the store recognizes among the other mods.
+async fn present_projects(
+    target: &Target<'_>,
+    client: &Client,
+    source: ModpackSource,
+) -> Result<HashSet<String>> {
+    let local = local_mods(target, source).await?;
+    let mut projects = identified_projects(client, source, local.unrecorded).await?;
+    projects.extend(local.recorded);
+    Ok(projects)
+}
+
+/// The mods of an instance, split by whether the launcher recorded them from a store.
+#[derive(Debug, PartialEq, Eq)]
+struct LocalMods {
+    /// Projects of the store with an unchanged recorded file.
+    recorded: HashSet<String>,
+    /// Mod files with no unchanged record from the store.
+    unrecorded: Vec<PathBuf>,
+}
+
+async fn local_mods(target: &Target<'_>, source: ModpackSource) -> Result<LocalMods> {
     let rows: Vec<ContentSource> = target
         .database
         .instance_content_sources(target.instances, target.folder)
@@ -106,13 +127,19 @@ async fn present_projects(target: &Target<'_>, source: ModpackSource) -> Result<
         .filter(|row| row.source == source)
         .collect();
     let root = target.root.to_path_buf();
-    let copies = tokio::task::spawn_blocking(move || installed_copies(&root, rows))
-        .await
-        .map_err(join_error)??;
-    Ok(copies
-        .into_iter()
-        .map(|copy| copy.source.project_id)
-        .collect())
+    tokio::task::spawn_blocking(move || {
+        let copies = installed_copies(&root, rows)?;
+        let known: Vec<PathBuf> = copies.iter().map(|copy| copy.path.clone()).collect();
+        Ok(LocalMods {
+            unrecorded: unrecorded_mods(&root, &known)?,
+            recorded: copies
+                .into_iter()
+                .map(|copy| copy.source.project_id)
+                .collect(),
+        })
+    })
+    .await
+    .map_err(join_error)?
 }
 
 /// Puts the checked file of `version` in the instance, replacing the other versions
@@ -441,7 +468,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn present_projects_are_recorded_unchanged_files_of_the_store() {
+    async fn local_mods_split_recorded_projects_from_other_files() {
         let temp = TempDir::new("present-projects");
         let cache = SharedCache::at(temp.path());
         let instances = cache.root().join("instances");
@@ -499,14 +526,17 @@ mod tests {
             folder: "First",
         };
 
-        let mut present: Vec<String> = present_projects(&target, ModpackSource::Modrinth)
+        let local = local_mods(&target, ModpackSource::Modrinth)
             .await
-            .expect("present")
-            .into_iter()
-            .collect();
-        present.sort();
+            .expect("local mods");
 
-        assert_eq!(present, vec!["api", "off"]);
+        assert_eq!(
+            local,
+            LocalMods {
+                recorded: ["api", "off"].map(String::from).into(),
+                unrecorded: vec![root.join("mods/edited.jar"), root.join("mods/jei.jar")],
+            }
+        );
     }
 
     #[tokio::test]

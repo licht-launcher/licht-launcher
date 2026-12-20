@@ -9,6 +9,7 @@ use crate::{DatabaseClient, Result, SharedCache};
 mod dependencies;
 mod files;
 mod fingerprints;
+mod identify;
 mod install;
 mod metadata;
 mod modpack;

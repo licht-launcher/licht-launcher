@@ -1,6 +1,7 @@
 //! The single file a store version ships for a mod, resource pack or shader, and
 //! its verified download.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
@@ -62,6 +63,51 @@ pub(crate) async fn resolve_content_file(
             curseforge::get_curseforge_content_file(client, kind, project_id, version_id).await
         }
     }
+}
+
+/// Local files, hashed the way their store identifies a file: SHA1 on Modrinth,
+/// the fingerprint on CurseForge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum StoreKeys {
+    Modrinth(Vec<String>),
+    Curseforge(Vec<u32>),
+}
+
+impl StoreKeys {
+    pub(crate) fn new(source: ModpackSource) -> Self {
+        match source {
+            ModpackSource::Modrinth => Self::Modrinth(Vec::new()),
+            ModpackSource::Curseforge => Self::Curseforge(Vec::new()),
+        }
+    }
+
+    pub(crate) fn push(&mut self, bytes: &[u8]) {
+        match self {
+            Self::Modrinth(keys) => keys.push(sha1_hex(bytes)),
+            Self::Curseforge(keys) => keys.push(curseforge::curseforge_fingerprint(bytes)),
+        }
+    }
+}
+
+/// The store projects the files are versions of. Files the store does not know
+/// add nothing.
+pub(crate) async fn identify_projects(
+    client: &Client,
+    keys: &StoreKeys,
+) -> Result<HashSet<String>> {
+    Ok(match keys {
+        StoreKeys::Modrinth(sha1s) => modrinth::identify_modrinth_files(client, sha1s)
+            .await?
+            .into_values()
+            .collect(),
+        StoreKeys::Curseforge(fingerprints) => {
+            curseforge::identify_curseforge_files(client, fingerprints)
+                .await?
+                .into_iter()
+                .map(|found| found.mod_id.to_string())
+                .collect()
+        }
+    })
 }
 
 /// Puts `file` at `destination` and returns its SHA1. A file already there stays

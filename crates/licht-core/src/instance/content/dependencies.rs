@@ -7,9 +7,31 @@ use reqwest::Client;
 use super::install::{ContentVersion, fits};
 use crate::modpacks::content_file::{ContentDependency, ContentFile, resolve_content_file};
 use crate::{
-    CoreError, InstancePlatform, ModpackSource, ProjectKind, ProjectVersionItem,
+    CoreError, InstancePlatform, LoaderPlatform, ModpackSource, ProjectKind, ProjectVersionItem,
     ProjectVersionType, Result, get_project, list_modpack_versions,
 };
+
+/// Quilted Fabric API and Fabric API on each store. On Quilt the first provides
+/// the second, and the two together refuse to load.
+const QUILTED_FABRIC_API: [(ModpackSource, &str, &str); 2] = [
+    (ModpackSource::Modrinth, "qvIfYCYJ", "P7dR8mSH"),
+    (ModpackSource::Curseforge, "634179", "306612"),
+];
+
+/// The project `project_id` stands in for on this instance, if any.
+fn provided(
+    source: ModpackSource,
+    platform: &InstancePlatform,
+    project_id: &str,
+) -> Option<&'static str> {
+    if platform.platform != LoaderPlatform::Quilt {
+        return None;
+    }
+    QUILTED_FABRIC_API
+        .iter()
+        .find(|(store, quilted, _)| *store == source && *quilted == project_id)
+        .map(|(_, _, fabric)| *fabric)
+}
 
 /// More dependencies than any real mod needs; a longer chain is a loop or bad data.
 const MAX_DEPENDENCIES: usize = 64;
@@ -73,6 +95,12 @@ pub(super) async fn resolve_dependencies(
 ) -> Result<Vec<Dependency>> {
     let mut seen = present;
     seen.insert(project_id.to_string());
+    let stand_ins: Vec<String> = seen
+        .iter()
+        .filter_map(|id| provided(source, platform, id))
+        .map(str::to_string)
+        .collect();
+    seen.extend(stand_ins);
     let mut queue: VecDeque<ContentDependency> = file.dependencies.iter().cloned().collect();
     let mut resolved = Vec::new();
     while let Some(dependency) = queue.pop_front() {
@@ -96,10 +124,17 @@ pub(super) async fn resolve_dependencies(
             file,
         });
     }
+    // Fabric API may be reached before the Quilted Fabric API that replaces it.
+    let replaced: HashSet<String> = resolved
+        .iter()
+        .filter_map(|dependency| provided(source, platform, &dependency.version.project_id))
+        .map(str::to_string)
+        .collect();
+    resolved.retain(|dependency| !replaced.contains(&dependency.version.project_id));
     Ok(resolved)
 }
 
-/// The version the dependency names when it runs on the instance, otherwise the
+/// The version the dependency names when it can be read and runs on the instance, otherwise the
 /// newest release that does, otherwise the newest beta or alpha that does.
 async fn pick(
     store: &impl DependencySource,
@@ -115,9 +150,16 @@ async fn pick(
         )
     };
     if let Some(version_id) = &dependency.version_id {
-        let file = store.file(&dependency.project_id, version_id).await?;
-        if runs(&file) {
-            return Ok(Some((version_id.clone(), file)));
+        // A named version can be deleted or moved later; the project's list still helps.
+        match store.file(&dependency.project_id, version_id).await {
+            Ok(file) if runs(&file) => return Ok(Some((version_id.clone(), file))),
+            Ok(_) => {}
+            Err(error) => tracing::warn!(
+                error = %error,
+                project_id = %dependency.project_id,
+                version_id = %version_id,
+                "Could not read the version a dependency names; picking another"
+            ),
         }
     }
     let versions = store.versions(&dependency.project_id).await?;
@@ -254,15 +296,28 @@ mod tests {
     }
 
     fn platform() -> InstancePlatform {
+        on(LoaderPlatform::Quilt)
+    }
+
+    fn on(loader: LoaderPlatform) -> InstancePlatform {
         InstancePlatform {
             game_version: GAME.into(),
-            platform: LoaderPlatform::Quilt,
+            platform: loader,
             loader_version: None,
         }
     }
 
     async fn resolve(
         store: &FakeStore,
+        requires: Vec<ContentDependency>,
+        present: &[&str],
+    ) -> Result<Vec<(String, String)>> {
+        resolve_on(store, &platform(), requires, present).await
+    }
+
+    async fn resolve_on(
+        store: &FakeStore,
+        platform: &InstancePlatform,
         requires: Vec<ContentDependency>,
         present: &[&str],
     ) -> Result<Vec<(String, String)>> {
@@ -273,7 +328,7 @@ mod tests {
         let resolved = resolve_dependencies(
             store,
             ModpackSource::Modrinth,
-            &platform(),
+            platform,
             "main",
             &main,
             present.iter().map(|id| id.to_string()).collect(),
@@ -338,6 +393,55 @@ mod tests {
             .await
             .expect("dependencies");
         assert_eq!(resolved, pairs(&[("pinned", "p1"), ("named", "n1")]));
+    }
+
+    #[tokio::test]
+    async fn a_named_version_that_cannot_be_read_falls_back_to_the_newest_release() {
+        let store = main_store().with("dep", vec![release("d2", &[]), release("d1", &[])]);
+        let deleted = ContentDependency {
+            project_id: "dep".into(),
+            version_id: Some("deleted".into()),
+        };
+        let resolved = resolve(&store, vec![deleted], &[])
+            .await
+            .expect("dependencies");
+        assert_eq!(resolved, pairs(&[("dep", "d2")]));
+    }
+
+    #[tokio::test]
+    async fn quilted_fabric_api_stands_in_for_fabric_api_on_quilt_only() {
+        const QFAPI: &str = "qvIfYCYJ";
+        const FABRIC_API: &str = "P7dR8mSH";
+        let store = main_store()
+            .with(QFAPI, vec![release("q1", &[])])
+            .with(FABRIC_API, vec![release("f1", &[])])
+            .with("quilt-mod", vec![release("qm1", &[QFAPI])]);
+        let quilt = on(LoaderPlatform::Quilt);
+
+        let present = resolve_on(&store, &quilt, vec![needs(FABRIC_API)], &[QFAPI])
+            .await
+            .expect("dependencies");
+        assert!(present.is_empty());
+
+        let resolved = resolve_on(
+            &store,
+            &quilt,
+            vec![needs("quilt-mod"), needs(FABRIC_API)],
+            &[],
+        )
+        .await
+        .expect("dependencies");
+        assert_eq!(resolved, pairs(&[("quilt-mod", "qm1"), (QFAPI, "q1")]));
+
+        let fabric = resolve_on(
+            &store,
+            &on(LoaderPlatform::Fabric),
+            vec![needs(FABRIC_API)],
+            &[QFAPI],
+        )
+        .await
+        .expect("dependencies");
+        assert_eq!(fabric, pairs(&[(FABRIC_API, "f1")]));
     }
 
     #[tokio::test]

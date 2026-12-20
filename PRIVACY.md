@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 2026-10-15
+Last updated: 2026-12-20
 
 ## Scope and contact
 
@@ -50,7 +50,7 @@ and CDNs used by those providers may also receive download requests.
 | Game versions and installation | Mojang's metadata and distribution servers receive requests for manifests, version metadata, libraries, assets, and game files. |
 | Java installation | Eclipse Adoptium/Temurin and its download hosts, including GitHub, receive requests selecting Java versions, OS, and architecture and requests for runtime files. |
 | Mod-loader installation | Fabric, Quilt, Forge, NeoForge, and repositories referenced by their installation metadata receive version, installer, and library requests for the selected loader. |
-| Modpack discovery and import, browsing mods, resource packs, shaders and data packs, and installing them into an instance | Modrinth or CurseForge and their CDNs receive search terms, filters (including the kind of project), project/version/file identifiers, and download requests. CurseForge requests use an API key when configured; the key is sent to CurseForge's API. Several chosen loaders cause one CurseForge search per loader. |
+| Modpack discovery and import, browsing mods, resource packs, shaders and data packs, and installing them into an instance | Modrinth or CurseForge and their CDNs receive search terms, filters (including the kind of project), project/version/file identifiers, and download requests. CurseForge requests use an API key when configured; the key is sent to CurseForge's API. Several chosen loaders cause one CurseForge search per loader. Installing a mod that requires other mods also looks up those projects' versions, and sends the store the hashes (SHA1 for Modrinth, fingerprints for CurseForge) of the instance's mods that the launcher has no record of, to skip dependencies already there. |
 | Installed-content identification | Modrinth and, when an API key is configured, CurseForge can receive file hashes/fingerprints, project lookups, or search terms derived from content filenames. These identifiers can reveal which mods or packs are installed. Hashing and archive inspection happen locally; the metadata lookup does not upload the archive itself. |
 | Content images | Image hosts referenced by provider metadata receive requests when the UI loads project or modpack icons, gallery images, or images embedded in a modpack description. Description images can be hosted on any HTTPS host the pack author chose. |
 | Launcher updates | GitHub Releases and its download hosts receive update-manifest and installer requests. Automatic checks are enabled by default and can be disabled in Settings. |

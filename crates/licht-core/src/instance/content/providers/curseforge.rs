@@ -1,34 +1,19 @@
+use std::path::Path;
+
 use reqwest::Client;
 use serde::Deserialize;
 
 use super::{ContentMetadata, InstanceContentKind};
+use crate::modpacks::curseforge::{curseforge_fingerprint, identify_curseforge_files};
 
+/// Identifies the file by its CurseForge fingerprint. Nothing is read or sent
+/// without an API key.
 pub(super) async fn fetch_curseforge_fingerprint(
     client: &Client,
     kind: InstanceContentKind,
-    fingerprint: &str,
+    path: &Path,
 ) -> Option<ContentMetadata> {
     let key = std::env::var("LICHT_CURSEFORGE_API_KEY").ok()?;
-    #[derive(Deserialize)]
-    struct FingerprintResponse {
-        data: FingerprintData,
-    }
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct FingerprintData {
-        exact_matches: Vec<FingerprintMatch>,
-    }
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct FingerprintMatch {
-        file: FingerprintFile,
-    }
-    #[derive(Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct FingerprintFile {
-        mod_id: u64,
-        display_name: Option<String>,
-    }
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct ModResponse {
@@ -45,20 +30,23 @@ pub(super) async fn fetch_curseforge_fingerprint(
     struct Logo {
         url: Option<String>,
     }
-    let response = client
-        .get(format!(
-            "https://api.curseforge.com/v1/fingerprints/{fingerprint}"
-        ))
-        .header("x-api-key", key.clone())
-        .send()
+    let path = path.to_path_buf();
+    let fingerprint = tokio::task::spawn_blocking(move || {
+        std::fs::read(path).map(|bytes| curseforge_fingerprint(&bytes))
+    })
+    .await
+    .ok()?
+    .ok()?;
+    let found = identify_curseforge_files(client, &[fingerprint])
         .await
         .ok()?
-        .json::<FingerprintResponse>()
-        .await
-        .ok()?;
-    let mod_id = response.data.exact_matches.first()?.file.mod_id;
+        .into_iter()
+        .next()?;
     let project = client
-        .get(format!("https://api.curseforge.com/v1/mods/{mod_id}"))
+        .get(format!(
+            "https://api.curseforge.com/v1/mods/{}",
+            found.mod_id
+        ))
         .header("x-api-key", key)
         .send()
         .await
@@ -73,11 +61,7 @@ pub(super) async fn fetch_curseforge_fingerprint(
     };
     (project.data.class_id == Some(expected)).then_some(ContentMetadata {
         title: project.data.name,
-        version: response
-            .data
-            .exact_matches
-            .first()
-            .and_then(|item| item.file.display_name.clone()),
+        version: found.display_name,
         icon_url: project.data.logo.and_then(|logo| logo.url),
     })
 }

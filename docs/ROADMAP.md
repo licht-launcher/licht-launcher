@@ -30,7 +30,7 @@ Closed phases are kept only in the status table below; their history lives in gi
 
 - **Phase 2:** manual validation on Windows and Linux of the resumable engine, persistent jobs and managed installs (in review). A dedicated download-history page remains planned.
 - **Milestone 1:** Linux launch was not re-checked. `${auth_session}` stays literal on 1.5.2.
-- **9.2:** a mod, resource pack or shader can be installed from Discover into a compatible instance, with a mod's required dependencies; detecting hand-installed dependencies and updates remain.
+- **9.2:** a mod, resource pack or shader can be installed from Discover into a compatible instance, with a mod's required dependencies; updates remain.
 - **10.1:** validate the first MSI and Flatpak release builds; Flathub submission.
 - **10.6:** performance review (startup time, idle RAM, download throughput).
 - **Milestone 3:** public v1.0.
@@ -43,7 +43,7 @@ Closed phases are kept only in the status table below; their history lives in gi
 - [ ] **9.2** Install/update/remove mods on an instance, with hash verification and dependency resolution.
   - Content listing, enable/disable, and removal are available.
   - Discover installs a chosen version of a mod, resource pack or shader into an instance picked from the compatible ones, with hash verification, and records its store origin.
-  - A mod's required dependencies from the same store are installed with it, unless the launcher recorded them in the instance. Detecting hand-installed dependencies by hash and updates remain pending.
+  - A mod's required dependencies from the same store are installed with it, unless the instance already has them: recorded by the launcher, or a mod jar the store recognizes by hash. Updates remain pending.
 - [x] **9.3** Import `.mrpack` modpacks.
 - [x] **9.4** [CurseForge](integrations/CURSEFORGE.md) modpack search/import via `LICHT_CURSEFORGE_API_KEY`. Terms documented; no key in the repo.
 

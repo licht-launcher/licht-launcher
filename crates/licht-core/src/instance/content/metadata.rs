@@ -48,7 +48,8 @@ pub(super) async fn resolve_content_entry(
     let metadata = match read_metadata_cache(cache, &key)? {
         Some(metadata) => metadata,
         None => {
-            let remote = fetch_fingerprint_metadata(client, entry.kind, &fingerprint.sha1).await;
+            let remote =
+                fetch_fingerprint_metadata(client, entry.kind, &fingerprint.sha1, &path).await;
             let local = if remote.is_none() {
                 read_local_metadata(&path, entry.kind)
             } else {

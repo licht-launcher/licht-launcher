@@ -2,6 +2,10 @@
 
 mod api;
 mod cdn;
+mod fingerprint;
+
+pub(crate) use api::FingerprintMatch;
+pub(crate) use fingerprint::curseforge_fingerprint;
 mod install;
 pub(crate) mod storage;
 
@@ -28,6 +32,8 @@ const SEARCH_URL: &str = "https://api.curseforge.com/v1/mods/search";
 const MOD_URL: &str = "https://api.curseforge.com/v1/mods";
 const FILES_URL: &str = "https://api.curseforge.com/v1/mods/files";
 const CATEGORIES_URL: &str = "https://api.curseforge.com/v1/categories";
+/// Fingerprint lookup for Minecraft (game 432).
+const FINGERPRINTS_URL: &str = "https://api.curseforge.com/v1/fingerprints/432";
 const GAME_ID: &str = "432";
 
 /// CurseForge's class id for each kind of project.
@@ -349,6 +355,32 @@ fn content_file_from_remote(
         dependencies,
     })
 }
+
+/// The local files CurseForge recognizes, by their [`curseforge_fingerprint`].
+pub(crate) async fn identify_curseforge_files(
+    client: &Client,
+    fingerprints: &[u32],
+) -> Result<Vec<FingerprintMatch>> {
+    if fingerprints.is_empty() {
+        return Ok(Vec::new());
+    }
+    let key = curseforge_api_key()?;
+    let mut matches = Vec::new();
+    for chunk in fingerprints.chunks(FINGERPRINT_BATCH) {
+        let body = api::post_api(
+            client,
+            &key,
+            FINGERPRINTS_URL,
+            serde_json::json!({ "fingerprints": chunk }),
+        )
+        .await?;
+        matches.extend(api::fingerprint_matches(body)?);
+    }
+    Ok(matches)
+}
+
+/// Fingerprints sent in one lookup.
+const FINGERPRINT_BATCH: usize = 500;
 
 /// Downloads from the CurseForge CDN only, with the API key the API calls use.
 pub(crate) fn content_cdn_client() -> Result<Client> {
