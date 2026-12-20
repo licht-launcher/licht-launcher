@@ -162,6 +162,23 @@ jobs:
           Copy-Item $msiSignature[0].FullName `
             "release-assets/$env:RELEASE_PREFIX-windows-x64.msi.sig"
 
+      - name: Build Windows installer app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # The installer app embeds the NSIS setup staged above and runs it silently.
+          # build.rs resolves the payload path from the crate folder, so pass it absolute.
+          $env:LICHT_INSTALLER_PAYLOAD = (Resolve-Path "release-assets/$env:RELEASE_PREFIX-windows-x64-setup.exe").Path
+          node scripts/installer.mjs build --no-bundle --ci -- --locked
+          if ($LASTEXITCODE -ne 0) {
+            throw "Installer app build failed"
+          }
+          if (-not (Test-Path "target/release/licht-installer.exe")) {
+            throw "Installer app not found"
+          }
+          Copy-Item "target/release/licht-installer.exe" `
+            "release-assets/$env:RELEASE_PREFIX-windows-x64-installer.exe"
+
       - name: Stage Linux artifacts
         if: runner.os == 'Linux'
         run: |
@@ -330,7 +347,7 @@ jobs:
             ### Downloads
             | Platform | Portable | Installers |
             | --- | --- | --- |
-            | Windows (x64) | `${{ needs.metadata.outputs.prefix }}-windows-x64-portable.exe` | `-windows-x64-setup.exe` (NSIS, current user) and `-windows-x64.msi` (all users) |
+            | Windows (x64) | `${{ needs.metadata.outputs.prefix }}-windows-x64-portable.exe` | `-windows-x64-installer.exe` (recommended, current user), `-windows-x64-setup.exe` (NSIS, current user) and `-windows-x64.msi` (all users) |
             | Linux (x64) | `${{ needs.metadata.outputs.prefix }}-linux-x64.AppImage` | `-linux-x64.deb` and `-linux-x64.flatpak` |
 
             The Windows portable build and the AppImage run without installation.
