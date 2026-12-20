@@ -355,11 +355,11 @@ describe("Instance library", () => {
         username: expect.any(String),
       }),
     );
-    expect(screen.queryByText("2h 5m")).not.toBeInTheDocument();
+    expect(screen.queryByText("2 hours 5 minutes")).not.toBeInTheDocument();
 
     await act(async () => closeGame());
 
-    expect(await screen.findByText("2h 5m")).toBeVisible();
+    expect(await screen.findByText("2 hours 5 minutes")).toBeVisible();
   });
 
   it("reports a failed instance query", async () => {

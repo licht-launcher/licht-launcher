@@ -172,7 +172,7 @@ describe("PlaySection", () => {
       />,
     );
 
-    fireEvent.focus(screen.getByRole("button", { name: "3h 12m" }));
+    fireEvent.focus(screen.getByRole("button", { name: "3 hours 12 minutes" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Playtime");
   });
 
@@ -193,7 +193,9 @@ describe("PlaySection", () => {
 
     expect(screen.getByRole("button", { name: /minutes ago/ })).toBeVisible();
     expect(
-      screen.queryByText(/^(< 1m|\d+m|\d+h( \d+m)?)$/),
+      screen.queryByText(
+        /^(Less than a minute|\d+ (hours?|minutes?)( \d+ minutes?)?)$/,
+      ),
     ).not.toBeInTheDocument();
   });
 
