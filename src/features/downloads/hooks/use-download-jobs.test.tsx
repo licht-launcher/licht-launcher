@@ -37,6 +37,24 @@ vi.mock("@tauri-apps/api/event", () => ({
   ),
 }));
 
+function pendingRead<T = DownloadJobSnapshot[]>() {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>((finish) => {
+    resolve = finish;
+  });
+  return { promise, resolve };
+}
+
+function renderJobs(client: QueryClient) {
+  return renderHook(() => useDownloadJobs(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>
+        <DownloadJobsProvider>{children}</DownloadJobsProvider>
+      </QueryClientProvider>
+    ),
+  });
+}
+
 describe("download task activity", () => {
   beforeEach(() => {
     listeners.clear();
@@ -113,6 +131,130 @@ describe("download task activity", () => {
     await waitFor(() => expect(result.current.data).toEqual([downloadJob()]));
     unmount();
     expect(listeners.size).toBe(0);
+  });
+
+  it.each(["cancelled", "completed"] as const)(
+    "does not restore a %s job from an older read",
+    async (status) => {
+      const stored = pendingRead();
+      invoke.mockReturnValueOnce(stored.promise);
+      const client = new QueryClient();
+      const { result } = renderJobs(client);
+      await waitFor(() =>
+        expect(invoke).toHaveBeenCalledWith("list_download_jobs"),
+      );
+      act(() =>
+        listeners.get("download-job-updated")?.({
+          payload: downloadJob({ status }),
+        }),
+      );
+      await act(async () => stored.resolve([downloadJob()]));
+      await waitFor(() => expect(result.current.isFetching).toBe(false));
+      expect(result.current.data).toEqual([]);
+    },
+  );
+
+  it("recovers the queue and related caches after losing events during a read", async () => {
+    const stored = pendingRead();
+    const fresh = downloadJob({ id: "fresh" });
+    invoke.mockReturnValueOnce(stored.promise).mockResolvedValue([fresh]);
+    const client = new QueryClient();
+    const related = [
+      ["instances"],
+      ["versions"],
+      ["instance-content", "Survival"],
+      ["instance-content-updates", "Other"],
+      ["settings"],
+      ["runtime-java"],
+    ];
+    for (const key of [...related, ["unrelated"]]) client.setQueryData(key, []);
+    const { result } = renderJobs(client);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("list_download_jobs"),
+    );
+    act(() => listeners.get("download-jobs-invalidated")?.({ payload: null }));
+    await act(async () => stored.resolve([downloadJob()]));
+    await waitFor(() => expect(result.current.data).toEqual([fresh]));
+    expect(client.getQueryData(ACTIVE_DOWNLOAD_QUERY_KEY)).toBe(fresh.id);
+    for (const key of related)
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(["unrelated"])?.isInvalidated).toBe(false);
+  });
+
+  it("restarts a related initial read and ignores its late response after an event gap", async () => {
+    invoke.mockResolvedValue([]);
+    const client = new QueryClient();
+    const old = pendingRead<string[]>();
+    const load = vi
+      .fn()
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValue(["new"]);
+    const { result } = renderHook(
+      () =>
+        useQuery({
+          queryKey: ["versions"],
+          queryFn: load,
+          staleTime: Infinity,
+        }),
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <QueryClientProvider client={client}>
+            <DownloadJobsProvider>{children}</DownloadJobsProvider>
+          </QueryClientProvider>
+        ),
+      },
+    );
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("list_download_jobs"),
+    );
+    act(() => listeners.get("download-jobs-invalidated")?.({ payload: null }));
+    await waitFor(() => expect(result.current.data).toEqual(["new"]));
+    await act(async () => old.resolve(["old"]));
+    expect(client.getQueryData(["versions"])).toEqual(["new"]);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("discards a pending content prefetch without loading inactive folders again", async () => {
+    invoke.mockResolvedValue([]);
+    const client = new QueryClient();
+    const { result } = renderJobs(client);
+    await waitFor(() => expect(result.current.data).toEqual([]));
+    const key = ["instance-content", "Survival"];
+    const old = pendingRead<string[]>();
+    const load = vi.fn(() => old.promise);
+    const prefetch = client.prefetchQuery({
+      queryKey: key,
+      queryFn: load,
+      staleTime: Infinity,
+    });
+    act(() => listeners.get("download-jobs-invalidated")?.({ payload: null }));
+    await act(async () => {
+      old.resolve(["old mod"]);
+      await prefetch;
+    });
+    expect(load).toHaveBeenCalledOnce();
+    expect(client.getQueryData(key)).toBeUndefined();
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+
+  it("forgets older completions while deduplicating recent ones", async () => {
+    invoke.mockResolvedValue([]);
+    const client = new QueryClient();
+    const { result } = renderJobs(client);
+    await waitFor(() => expect(result.current.data).toEqual([]));
+    const key = ["instance-content", "Survival"];
+    const finish = (id: string) =>
+      listeners.get("download-job-updated")?.({
+        payload: completedDownload({ id }),
+      });
+    act(() => {
+      for (let i = 0; i < 200; i++) finish(String(i));
+    });
+    client.setQueryData(key, []);
+    act(() => finish("199"));
+    expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+    act(() => finish("0"));
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   it("subscribes once when multiple consumers use the same downloads query", async () => {
