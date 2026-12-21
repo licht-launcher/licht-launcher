@@ -32,7 +32,37 @@ use crate::instance::content::DISABLED_SUFFIX;
 use crate::instance::{InstanceEntry, InstanceSource, LinkedModpack, instance_entry};
 use crate::settings::GlobalLaunch;
 use crate::{CoreError, Result, SharedCache};
+use std::cell::Cell;
 use std::path::Path;
+
+tokio::task_local! {
+    // Store requests run in the command's task, including both branches of join!.
+    static CONNECTION_FAILED: Cell<bool>;
+}
+
+/// Reports connection failures even if a store fallback hides the original error.
+/// Each operation has its own scope so concurrent clients cannot invalidate each other.
+pub async fn track_store_connections<T>(
+    request: impl Future<Output = Result<T>>,
+) -> (Result<T>, bool) {
+    CONNECTION_FAILED
+        .scope(Cell::new(false), async {
+            let result = request.await;
+            let failed = CONNECTION_FAILED.with(Cell::get)
+                || matches!(&result, Err(CoreError::Http(error)) if error.is_connect());
+            (result, failed)
+        })
+        .await
+}
+
+async fn send_store_request(request: reqwest::RequestBuilder) -> Result<reqwest::Response> {
+    Ok(request.send().await.inspect_err(|error| {
+        if error.is_connect() {
+            // CLI and installation calls have no managed pool to retire.
+            let _ = CONNECTION_FAILED.try_with(|failed| failed.set(true));
+        }
+    })?)
+}
 
 /// The pack version a store download resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]

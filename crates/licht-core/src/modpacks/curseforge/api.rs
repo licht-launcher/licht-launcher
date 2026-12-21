@@ -594,12 +594,11 @@ async fn fetch_remote_mods(client: &Client, key: &str, ids: &[u64]) -> Result<Ve
 }
 
 pub(super) async fn get_api(client: &Client, key: &str, url: &str, label: &str) -> Result<String> {
-    let response = client
+    let request = client
         .get(url)
         .header("x-api-key", key)
-        .header("Accept", "application/json")
-        .send()
-        .await?;
+        .header("Accept", "application/json");
+    let response = crate::modpacks::send_store_request(request).await?;
     let status = response.status().as_u16();
     let body = response.text().await?;
     if !(200..300).contains(&status) {

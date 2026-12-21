@@ -47,6 +47,7 @@ pub fn run() -> anyhow::Result<()> {
         .manage(std::sync::Arc::clone(&runtime))
         .manage(updates)
         .manage(commands::LaunchSessions::new())
+        .manage(commands::modpacks::DiscoverClient::default())
         .manage(commands::frontend_log::FrontendLogLimiter::default())
         .manage(desktop::Runtime::new(hardware_acceleration, initial_theme))
         .setup(move |app| {

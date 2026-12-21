@@ -38,7 +38,7 @@ impl LauncherPaths {
     }
 }
 
-/// Shared HTTP client with a per-request timeout (avoids hanging forever on Mojang).
+/// Builds a client with a per-request timeout (avoids hanging forever on Mojang).
 pub(crate) fn http_client() -> Result<reqwest::Client, CoreError> {
     reqwest::Client::builder()
         .timeout(MANIFEST_REQUEST_TIMEOUT)

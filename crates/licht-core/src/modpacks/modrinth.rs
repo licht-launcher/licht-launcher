@@ -500,11 +500,8 @@ fn project_details(
 }
 
 async fn fetch_text(client: &Client, url: Url, label: &str) -> Result<String> {
-    let response = client
-        .get(url)
-        .header("User-Agent", USER_AGENT)
-        .send()
-        .await?;
+    let request = client.get(url).header("User-Agent", USER_AGENT);
+    let response = super::send_store_request(request).await?;
     let status = response.status().as_u16();
     let body = response.text().await?;
     if !(200..300).contains(&status) {
