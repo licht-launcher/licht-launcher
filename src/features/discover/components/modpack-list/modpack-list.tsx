@@ -19,6 +19,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { ModpackRow } from "@/features/discover/components/modpack-row";
 import { KIND_BY_VALUE } from "@/features/discover/lib/filter-options";
 import { modpackKey } from "@/features/discover/lib/merge-pages";
+import { useNow } from "@/features/instances/hooks/use-now";
 import type { ProjectKind } from "@/lib/generated/ProjectKind";
 import type { ProjectListItem } from "@/lib/generated/ProjectListItem";
 
@@ -67,7 +68,7 @@ export function ModpackList({
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   // One clock per list, so every row says "Updated … ago" from the same moment.
-  const [now] = useState(() => Date.now());
+  const now = useNow();
   // Only restore when the rows it was measured against are loaded again.
   const [restored] = useState(() =>
     lastPosition?.key === positionKey && items.length >= lastPosition.itemCount
