@@ -1,10 +1,12 @@
+use std::sync::Arc;
+
 use licht_core::{
     DatabaseClient, DownloadProgress, InstanceEntry, ModpackSource, ProjectDetails, ProjectKind,
     ProjectSearchFilters, ProjectSearchPage, ProjectVersionItem, install_curseforge_files,
     install_mrpack_files, load_instance,
 };
 use tauri::{AppHandle, State};
-use tokio::sync::{OnceCell, mpsc};
+use tokio::sync::{Mutex, mpsc};
 
 use crate::progress::ProgressThrottle;
 
@@ -13,10 +15,10 @@ use super::{LauncherPaths, failure, http_client};
 
 /// One connection pool per launcher session, limited to Discover metadata.
 #[derive(Default)]
-pub(crate) struct DiscoverClient(OnceCell<reqwest::Client>);
+pub(crate) struct DiscoverClient(Mutex<Option<Arc<reqwest::Client>>>);
 
 impl DiscoverClient {
-    async fn get(&self) -> Result<&reqwest::Client, String> {
+    async fn get(&self) -> Result<Arc<reqwest::Client>, String> {
         self.get_or_build(async { http_client() })
             .await
             .map_err(failure)
@@ -25,8 +27,37 @@ impl DiscoverClient {
     async fn get_or_build(
         &self,
         build: impl Future<Output = Result<reqwest::Client, licht_core::CoreError>>,
-    ) -> Result<&reqwest::Client, licht_core::CoreError> {
-        self.0.get_or_try_init(|| build).await
+    ) -> Result<Arc<reqwest::Client>, licht_core::CoreError> {
+        let mut current = self.0.lock().await;
+        if let Some(client) = current.as_ref() {
+            return Ok(Arc::clone(client));
+        }
+        let client = Arc::new(build.await?);
+        *current = Some(Arc::clone(&client));
+        Ok(client)
+    }
+
+    async fn run<T>(
+        &self,
+        request: impl AsyncFnOnce(&Arc<reqwest::Client>) -> licht_core::Result<T>,
+    ) -> Result<T, String> {
+        let client = self.get().await?;
+        let result = request(&client).await;
+        if matches!(&result, Err(licht_core::CoreError::Http(error)) if error.is_connect()) {
+            self.invalidate(&client).await;
+        }
+        result.map_err(failure)
+    }
+
+    async fn invalidate(&self, failed: &Arc<reqwest::Client>) {
+        let mut current = self.0.lock().await;
+        // A different request may have replaced the pool while this one was in flight.
+        if current
+            .as_ref()
+            .is_some_and(|client| Arc::ptr_eq(client, failed))
+        {
+            *current = None;
+        }
     }
 }
 
@@ -37,9 +68,15 @@ pub async fn search_projects(
     page: u32,
     filters: ProjectSearchFilters,
 ) -> Result<ProjectSearchPage, String> {
-    licht_core::search_projects(discover.get().await?, &query, page, &filters)
+    discover
+        .run(async |client| {
+            let results = licht_core::search_projects(client, &query, page, &filters).await?;
+            if results.connection_failed {
+                discover.invalidate(client).await;
+            }
+            Ok(results)
+        })
         .await
-        .map_err(failure)
 }
 
 /// Modpack sources this build can search; the UI only offers these.
@@ -57,9 +94,9 @@ pub async fn get_project(
 ) -> Result<ProjectDetails, String> {
     let source =
         ModpackSource::parse(&source).ok_or_else(|| "unknown modpack source".to_string())?;
-    licht_core::get_project(discover.get().await?, source, kind, &project_id)
+    discover
+        .run(async |client| licht_core::get_project(client, source, kind, &project_id).await)
         .await
-        .map_err(failure)
 }
 
 #[tauri::command]
@@ -72,15 +109,18 @@ pub async fn list_modpack_versions(
 ) -> Result<Vec<ProjectVersionItem>, String> {
     let source =
         ModpackSource::parse(&source).ok_or_else(|| "unknown modpack source".to_string())?;
-    licht_core::list_modpack_versions(
-        discover.get().await?,
-        source,
-        kind,
-        &project_id,
-        project_title.as_deref(),
-    )
-    .await
-    .map_err(failure)
+    discover
+        .run(async |client| {
+            licht_core::list_modpack_versions(
+                client,
+                source,
+                kind,
+                &project_id,
+                project_title.as_deref(),
+            )
+            .await
+        })
+        .await
 }
 
 /// Re-reads the installed version's name from the store for an instance that
@@ -193,6 +233,91 @@ mod tests {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::net::TcpListener;
 
+    async fn local_client(discover: &DiscoverClient) -> Arc<reqwest::Client> {
+        discover
+            .get_or_build(async { Ok(reqwest::Client::builder().no_proxy().build()?) })
+            .await
+            .expect("local client")
+    }
+
+    #[tokio::test]
+    async fn concurrent_connection_failures_replace_only_the_failed_client() {
+        let discover = DiscoverClient::default();
+        let first = local_client(&discover).await;
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let address = listener.local_addr().expect("local address");
+        drop(listener);
+        let url = format!("http://{address}");
+        let (replaced, ready) = tokio::sync::oneshot::channel();
+        let late = discover.run(async |client| {
+            let response = client.get(&url).send().await;
+            ready.await.expect("replacement ready");
+            Ok(response?)
+        });
+        let replace = async {
+            let result = discover
+                .run(async |client| Ok(client.get(&url).send().await?))
+                .await;
+            assert!(result.is_err());
+            let next = local_client(&discover).await;
+            assert!(!Arc::ptr_eq(&first, &next));
+            replaced.send(()).expect("notify late request");
+            next
+        };
+        let (late, next) = tokio::join!(late, replace);
+        assert!(late.is_err());
+        assert!(Arc::ptr_eq(
+            &next,
+            &discover.get().await.expect("replacement")
+        ));
+    }
+
+    #[tokio::test]
+    async fn http_status_errors_keep_the_current_client() {
+        let discover = DiscoverClient::default();
+        let first = local_client(&discover).await;
+        for status in [404, 429, 500] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+            let address = listener.local_addr().expect("local address");
+            let server = async {
+                let (socket, _) = listener.accept().await.expect("accept");
+                let mut stream = BufReader::new(socket);
+                read_request(&mut stream).await;
+                let response = format!(
+                    "HTTP/1.1 {status} Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+                stream
+                    .get_mut()
+                    .write_all(response.as_bytes())
+                    .await
+                    .expect("status");
+            };
+            let request = discover.run(async |client| {
+                let response = client
+                    .get(format!("http://{address}"))
+                    .send()
+                    .await
+                    .expect("response");
+                assert_eq!(response.status().as_u16(), status);
+                Ok(response.error_for_status()?)
+            });
+            let ((), result) = tokio::join!(server, request);
+            assert!(result.is_err());
+            assert!(Arc::ptr_eq(&first, &discover.get().await.expect("client")));
+        }
+    }
+
+    async fn read_request(stream: &mut BufReader<tokio::net::TcpStream>) {
+        let mut line = String::new();
+        loop {
+            line.clear();
+            assert_ne!(stream.read_line(&mut line).await.expect("header"), 0);
+            if line == "\r\n" {
+                break;
+            }
+        }
+    }
+
     #[tokio::test]
     async fn concurrent_discover_requests_share_one_client() {
         let discover = DiscoverClient::default();
@@ -229,14 +354,7 @@ mod tests {
             drop(listener);
             let mut stream = BufReader::new(socket);
             for _ in 0..2 {
-                let mut line = String::new();
-                loop {
-                    line.clear();
-                    assert_ne!(stream.read_line(&mut line).await.expect("header"), 0);
-                    if line == "\r\n" {
-                        break;
-                    }
-                }
+                read_request(&mut stream).await;
                 stream
                     .get_mut()
                     .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
@@ -246,10 +364,7 @@ mod tests {
         };
         let requests = async {
             let discover = DiscoverClient::default();
-            discover
-                .get_or_build(async { Ok(reqwest::Client::builder().no_proxy().build()?) })
-                .await
-                .expect("local client");
+            local_client(&discover).await;
             for path in ["search", "project"] {
                 let client = discover.get().await.expect("client");
                 let response = client
