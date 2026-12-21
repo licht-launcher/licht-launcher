@@ -39,11 +39,12 @@ impl DiscoverClient {
 
     async fn run<T>(
         &self,
-        request: impl AsyncFnOnce(&Arc<reqwest::Client>) -> licht_core::Result<T>,
+        request: impl AsyncFnOnce(&reqwest::Client) -> licht_core::Result<T>,
     ) -> Result<T, String> {
         let client = self.get().await?;
-        let result = request(&client).await;
-        if matches!(&result, Err(licht_core::CoreError::Http(error)) if error.is_connect()) {
+        let (result, connection_failed) =
+            licht_core::track_store_connections(request(&client)).await;
+        if connection_failed {
             self.invalidate(&client).await;
         }
         result.map_err(failure)
@@ -69,13 +70,7 @@ pub async fn search_projects(
     filters: ProjectSearchFilters,
 ) -> Result<ProjectSearchPage, String> {
     discover
-        .run(async |client| {
-            let results = licht_core::search_projects(client, &query, page, &filters).await?;
-            if results.connection_failed {
-                discover.invalidate(client).await;
-            }
-            Ok(results)
-        })
+        .run(async |client| licht_core::search_projects(client, &query, page, &filters).await)
         .await
 }
 

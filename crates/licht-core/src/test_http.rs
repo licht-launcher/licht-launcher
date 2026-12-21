@@ -24,6 +24,15 @@ pub(crate) fn is_transient_local_connect(error: &reqwest::Error) -> bool {
         || message.contains("normalmente é permitida apenas uma utilização")
 }
 
+pub(crate) async fn closed_loopback_url() -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let address = listener.local_addr().expect("local address");
+    drop(listener);
+    format!("http://{address}")
+}
+
 /// Serves one response body and returns the request URL.
 pub(crate) async fn serve_once(response: &str) -> (String, tokio::task::JoinHandle<String>) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

@@ -71,10 +71,6 @@ pub struct ProjectSearchPage {
     pub page_count: u32,
     /// Sources that were searched but failed, so the list may be missing results.
     pub unavailable_sources: Vec<ModpackSource>,
-    /// A partial result can hide a connection failure from the HTTP client owner.
-    #[serde(skip)]
-    #[ts(skip)]
-    pub connection_failed: bool,
 }
 
 /// One modpack's store page data. `description_html` is already sanitized,

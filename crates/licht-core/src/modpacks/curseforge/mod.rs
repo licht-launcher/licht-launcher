@@ -642,6 +642,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_failed_title_connection_keeps_the_file_label_and_reports_the_failure() {
+        let _guard = crate::test_http::lock_local_http().await;
+        let (result, failed) = crate::modpacks::track_store_connections(async {
+            let client = Client::builder().no_proxy().build().expect("client");
+            let url = crate::test_http::closed_loopback_url().await;
+            let title = title_or_none(
+                resolve_pack_title(&client, "test", &url, 42, None).await,
+                42,
+            );
+            Ok(version_label("Homestead 2.0", &title))
+        })
+        .await;
+        assert_eq!(result.expect("label"), "Homestead 2.0");
+        assert!(failed);
+    }
+
+    #[tokio::test]
     async fn a_missing_or_blank_title_still_fetches_the_project() {
         let _guard = crate::test_http::lock_local_http().await;
         let client = Client::builder().no_proxy().build().expect("client");

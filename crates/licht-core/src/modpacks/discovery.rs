@@ -78,9 +78,7 @@ enum SourceOutcome {
     /// Not searched: filtered out, or not offered (no CurseForge key).
     Skipped,
     /// Searched, but the request failed; the page is missing its results.
-    Failed {
-        connection_failed: bool,
-    },
+    Failed,
 }
 
 /// When both sources are searched, a CurseForge failure leaves its share out
@@ -93,9 +91,7 @@ fn curseforge_outcome(result: Result<SourcePage>, only_curseforge: bool) -> Resu
         Err(CoreError::CurseforgeKeyMissing) => Ok(SourceOutcome::Skipped),
         Err(error) => {
             tracing::warn!(%error, "CurseForge search failed; showing Modrinth results only");
-            Ok(SourceOutcome::Failed {
-                connection_failed: matches!(error, CoreError::Http(error) if error.is_connect()),
-            })
+            Ok(SourceOutcome::Failed)
         }
     }
 }
@@ -113,7 +109,6 @@ fn assemble_page(
 ) -> Result<ProjectSearchPage> {
     let mut unavailable_sources = Vec::new();
     let mut sources = Vec::new();
-    let mut connection_failed = false;
     match modrinth {
         None => {}
         Some(Ok(found)) => sources.push(found),
@@ -122,23 +117,16 @@ fn assemble_page(
                 return Err(error);
             }
             tracing::warn!(%error, "Modrinth search failed; showing CurseForge results only");
-            connection_failed = matches!(error, CoreError::Http(error) if error.is_connect());
             unavailable_sources.push(ModpackSource::Modrinth);
         }
     }
     match curseforge {
         SourceOutcome::Found(found) => sources.push(found),
         SourceOutcome::Skipped => {}
-        SourceOutcome::Failed {
-            connection_failed: failed,
-        } => {
-            connection_failed = failed;
-            unavailable_sources.push(ModpackSource::Curseforge);
-        }
+        SourceOutcome::Failed => unavailable_sources.push(ModpackSource::Curseforge),
     }
     Ok(ProjectSearchPage {
         unavailable_sources,
-        connection_failed,
         ..merge_search_pages(page, sources, sort)
     })
 }
@@ -196,7 +184,6 @@ fn merge_search_pages(page: u32, sources: Vec<SourcePage>, sort: ProjectSort) ->
         page,
         page_count: u32::try_from(page_count).unwrap_or(u32::MAX),
         unavailable_sources: Vec::new(),
-        connection_failed: false,
     }
 }
 
@@ -427,12 +414,7 @@ mod tests {
     #[test]
     fn a_failing_curseforge_leaves_modrinth_results_when_both_are_searched() {
         let failed = curseforge_outcome(Err(CoreError::CurseforgeKeyRejected), false);
-        assert!(matches!(
-            failed,
-            Ok(SourceOutcome::Failed {
-                connection_failed: false
-            })
-        ));
+        assert!(matches!(failed, Ok(SourceOutcome::Failed)));
         let missing = curseforge_outcome(Err(CoreError::CurseforgeKeyMissing), false);
         assert!(matches!(missing, Ok(SourceOutcome::Skipped)));
         let found = curseforge_outcome(Ok(page_of("c")), false).expect("ok");
@@ -449,19 +431,16 @@ mod tests {
         }))
     }
 
-    #[test]
-    fn a_failed_source_is_reported_but_a_skipped_one_is_not() {
-        let failed = assemble_page(
-            1,
-            modrinth_found(),
-            SourceOutcome::Failed {
-                connection_failed: false,
-            },
-            ProjectSort::Downloads,
-        )
-        .expect("page");
+    #[tokio::test]
+    async fn a_failed_source_is_reported_but_a_skipped_one_is_not() {
+        let (result, connection_failed) = crate::modpacks::track_store_connections(async {
+            let failed = curseforge_outcome(Err(CoreError::CurseforgeKeyRejected), false)?;
+            assemble_page(1, modrinth_found(), failed, ProjectSort::Downloads)
+        })
+        .await;
+        let failed = result.expect("page");
         assert_eq!(failed.unavailable_sources, vec![ModpackSource::Curseforge]);
-        assert!(!failed.connection_failed);
+        assert!(!connection_failed);
         assert_eq!(failed.items.len(), 1);
 
         let skipped = assemble_page(
@@ -484,24 +463,25 @@ mod tests {
         assert_eq!(found.items.len(), 2);
     }
 
+    async fn failed_curseforge_search() -> Result<SourceOutcome> {
+        let client = Client::builder().no_proxy().build().expect("client");
+        let url = crate::test_http::closed_loopback_url().await;
+        let error = crate::modpacks::send_store_request(client.get(url))
+            .await
+            .expect_err("connection refused");
+        curseforge_outcome(Err(error), false)
+    }
+
     #[tokio::test]
     async fn a_partial_search_reports_connection_failure_only_to_the_client_owner() {
         let _guard = crate::test_http::lock_local_http().await;
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("bind");
-        let address = listener.local_addr().expect("local address");
-        drop(listener);
-        let client = Client::builder().no_proxy().build().expect("client");
-        let error = client
-            .get(format!("http://{address}"))
-            .send()
-            .await
-            .expect_err("connection refused");
-        let failed = curseforge_outcome(Err(error.into()), false).expect("partial search");
-        let page =
-            assemble_page(1, modrinth_found(), failed, ProjectSort::Downloads).expect("page");
-        assert!(page.connection_failed);
+        let (result, failed) = crate::modpacks::track_store_connections(async {
+            let curseforge = failed_curseforge_search().await?;
+            assemble_page(1, modrinth_found(), curseforge, ProjectSort::Downloads)
+        })
+        .await;
+        let page = result.expect("page");
+        assert!(failed);
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.unavailable_sources, [ModpackSource::Curseforge]);
         let json = serde_json::to_value(page).expect("public page");
@@ -521,14 +501,23 @@ mod tests {
         assert_eq!(names(&page), vec!["c"]);
     }
 
+    #[tokio::test]
+    async fn a_modrinth_http_error_preserves_the_curseforge_connection_failure() {
+        let _guard = crate::test_http::lock_local_http().await;
+        let (result, failed) = crate::modpacks::track_store_connections(async {
+            let curseforge = failed_curseforge_search().await?;
+            assemble_page(1, modrinth_failed(), curseforge, ProjectSort::Downloads)
+        })
+        .await;
+        assert!(
+            matches!(result, Err(CoreError::ModpackMeta { detail }) if detail == "modrinth_search_http_503")
+        );
+        assert!(failed);
+    }
+
     #[test]
     fn a_failing_modrinth_without_curseforge_results_fails_the_search() {
-        for curseforge in [
-            SourceOutcome::Skipped,
-            SourceOutcome::Failed {
-                connection_failed: false,
-            },
-        ] {
+        for curseforge in [SourceOutcome::Skipped, SourceOutcome::Failed] {
             assert!(matches!(
                 assemble_page(1, modrinth_failed(), curseforge, ProjectSort::Downloads),
                 Err(CoreError::ModpackMeta { detail }) if detail == "modrinth_search_http_503"
