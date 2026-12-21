@@ -19,7 +19,7 @@ tauri-build = { version = "=2.7.1", features = [] }
 anyhow = "=1.0.104"
 licht-core = { path = "../crates/licht-core" }
 reqwest = { version = "=0.13.5", default-features = false, features = ["json", "rustls", "stream"] }
-serde_json = "=1.0.151"
+serde_json = "=1.0.157"
 tauri = { version = "=2.12.1", features = ["protocol-asset"] }
 tauri-plugin-dialog = "=2.8.1"
 tauri-plugin-opener = "=2.7.0"
@@ -29,7 +29,7 @@ tauri-plugin-window-controls = "=0.2.1"
 tauri-plugin-wdio = { version = "=1.5.1", optional = true }
 # Already in the build through Tauri; `local-offset` gives the console local time.
 time = { version = "=0.3.55", features = ["local-offset"] }
-tokio = { version = "=1.53.2", features = ["macros", "sync", "time"] }
+tokio = { version = "=1.53.3", features = ["macros", "sync", "time"] }
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
 
