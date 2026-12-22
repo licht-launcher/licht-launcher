@@ -1,10 +1,25 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 
+import type { LogLevel } from "@/features/instances/lib/log-level";
+import { effectiveLogLevel } from "@/features/instances/lib/log-line-parts";
 import type { ConsoleLine } from "@/features/instances/model/console-line";
 import type { DownloadProgress } from "@/lib/generated/DownloadProgress";
 import type { GameLogEvent } from "@/lib/generated/GameLogEvent";
 import type { InstallProgress } from "@/lib/generated/InstallProgress";
+
+const LOG_LIMIT = 5_000;
+const LOG_BATCH_MS = 100;
+
+type LogBatch = { lines: ConsoleLine[]; next: number };
+
+function appendBatch(previous: ConsoleLine[], { lines, next }: LogBatch) {
+  if (lines.length === LOG_LIMIT) {
+    // The next write would replace the oldest line in the ring.
+    return lines.slice(next).concat(lines.slice(0, next));
+  }
+  return previous.slice(lines.length - LOG_LIMIT).concat(lines);
+}
 
 function toDownloadProgress(progress: InstallProgress): DownloadProgress {
   return {
@@ -30,11 +45,28 @@ export function useGameEvents(onGameLog?: (folder: string) => void) {
     Record<string, { bytes: number; timestamp: number }>
   >({});
   const nextLine = useRef(0);
+  const pendingLogs = useRef(new Map<string, LogBatch>());
+  const lastLevel = useRef(new Map<string, LogLevel>());
   const onGameLogRef = useRef(onGameLog);
   onGameLogRef.current = onGameLog;
 
   useEffect(() => {
     let stop = false;
+    let logTimer: number | undefined;
+    function flushLogs() {
+      logTimer = undefined;
+      const batches = pendingLogs.current;
+      pendingLogs.current = new Map();
+      if (batches.size === 0) return;
+      setLogsByFolder((current) => {
+        const updated = new Map(Object.entries(current));
+        for (const [folder, batch] of batches) {
+          updated.set(folder, appendBatch(updated.get(folder) ?? [], batch));
+        }
+        return Object.fromEntries(updated);
+      });
+    }
+
     let unlistenProgress: (() => void) | undefined;
     let unlistenLog: (() => void) | undefined;
     void listen<InstallProgress>("install-progress", (event) => {
@@ -71,14 +103,25 @@ export function useGameEvents(onGameLog?: (folder: string) => void) {
       }
     });
     void listen<GameLogEvent>("game-log", (event) => {
+      if (stop) return;
       const id = nextLine.current;
       nextLine.current += 1;
       const { folder, stream, line } = event.payload;
       onGameLogRef.current?.(folder);
-      setLogsByFolder((current) => ({
-        ...current,
-        [folder]: [...(current[folder] ?? []), { id, stream, line }],
-      }));
+      let batch = pendingLogs.current.get(folder);
+      if (!batch) {
+        batch = { lines: [], next: 0 };
+        pendingLogs.current.set(folder, batch);
+      }
+      // Bound pending lines even when the launcher is minimized and timers slow down.
+      const entry: ConsoleLine = { id, stream, line };
+      entry.level = effectiveLogLevel(entry, lastLevel.current.get(folder));
+      lastLevel.current.set(folder, entry.level);
+      batch.lines[batch.next] = entry;
+      batch.next = (batch.next + 1) % LOG_LIMIT;
+      if (logTimer === undefined) {
+        logTimer = window.setTimeout(flushLogs, LOG_BATCH_MS);
+      }
     }).then((unlisten) => {
       if (stop) {
         unlisten();
@@ -88,12 +131,17 @@ export function useGameEvents(onGameLog?: (folder: string) => void) {
     });
     return () => {
       stop = true;
+      window.clearTimeout(logTimer);
+      pendingLogs.current.clear();
+      lastLevel.current.clear();
       unlistenProgress?.();
       unlistenLog?.();
     };
   }, []);
 
   function clearFolderLog(folder: string) {
+    pendingLogs.current.delete(folder);
+    lastLevel.current.delete(folder);
     setLogsByFolder((current) => ({ ...current, [folder]: [] }));
   }
 
