@@ -216,7 +216,8 @@ describe("Instance actions", () => {
         ? Promise.reject(new Error("Folder in use"))
         : undefined,
     );
-    await renderAt("/?instance=classic");
+    const { queryClient } = await renderAt("/?instance=classic");
+    queryClient.setQueryData(["instance-content", "next"], ["existing mod"]);
     await screen.findByRole("heading", { name: "Classic" });
     await waitFor(() =>
       expect(listeners.has("instance-settings-action")).toBe(true),
@@ -232,6 +233,9 @@ describe("Instance actions", () => {
         message: "Folder in use",
       });
     });
+    expect(queryClient.getQueryData(["instance-content", "next"])).toEqual([
+      "existing mod",
+    ]);
     // The instance settings window shows the error; the launcher does not.
     expect(screen.queryByText("Folder in use")).not.toBeInTheDocument();
   });
@@ -317,6 +321,63 @@ describe("Instance actions", () => {
     expect(
       await screen.findByRole("button", { name: "Next (1)" }),
     ).toBeVisible();
+  });
+
+  it("drops old content, updates and console lines when a folder is reused", async () => {
+    const { queryClient } = await renderAt("/?instance=classic");
+    await screen.findByRole("heading", { name: "Classic" });
+    queryClient.setQueryData(["instance-content", "next"], ["old mod"]);
+    queryClient.setQueryData(
+      ["instance-content-updates", "next"],
+      ["old update"],
+    );
+    queryClient.setQueryData(["instance-content-updates", "classic"], ["keep"]);
+    act(() => {
+      for (const folder of ["classic", "next"]) {
+        listeners.get("game-log")?.({
+          payload: {
+            folder,
+            stream: "stdout",
+            line: `${folder}-log`,
+          } satisfies GameLogEvent,
+        });
+      }
+    });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Console" }));
+    expect(await screen.findByText("classic-log")).toBeVisible();
+    act(() =>
+      listeners.get("instance-settings-action")?.({
+        payload: { kind: "delete", folder: "next" },
+      }),
+    );
+    const sidebar = screen.getByRole("navigation", { name: "Instances" });
+    await waitFor(() =>
+      expect(
+        within(sidebar).queryByRole("button", { name: "Next" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      queryClient.getQueryData(["instance-content", "next"]),
+    ).toBeUndefined();
+    expect(
+      queryClient.getQueryData(["instance-content-updates", "next"]),
+    ).toBeUndefined();
+    expect(
+      queryClient.getQueryData(["instance-content-updates", "classic"]),
+    ).toEqual(["keep"]);
+    expect(screen.getByText("classic-log")).toBeVisible();
+
+    mockContextMenuCommands();
+    await queryClient.invalidateQueries({ queryKey: ["instances"] });
+    fireEvent.click(
+      await within(sidebar).findByRole("button", { name: "Next" }),
+    );
+    await screen.findByRole("heading", { name: "Next" });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Console" }));
+    expect(
+      await screen.findByText("The game log will appear here."),
+    ).toBeVisible();
+    expect(screen.queryByText("next-log")).not.toBeInTheDocument();
   });
 
   it("deletes only the clicked instance after confirmation", async () => {

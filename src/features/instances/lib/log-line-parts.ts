@@ -41,28 +41,22 @@ export function isStackContinuation(text: string): boolean {
   );
 }
 
-/**
- * Levels for display/filter: stack traces inherit the previous structured level
- * so ERROR dumps stay red instead of falling back to info green.
- */
+/** Stack frames on stdout inherit the last level from the same instance. */
+export function effectiveLogLevel(
+  line: ConsoleLine,
+  previous: LogLevel = "info",
+): LogLevel {
+  if (line.level !== undefined) return line.level;
+  if (line.stream === "stdout" && isStackContinuation(line.line))
+    return previous;
+  return classifyLogLine(line);
+}
+
 export function effectiveLogLevels(lines: ConsoleLine[]): LogLevel[] {
   let carry: LogLevel = "info";
   return lines.map((line) => {
-    if (line.stream === "stderr") {
-      carry = "error";
-      return "error";
-    }
-    if (WITH_TIME.test(line.line) || WITHOUT_TIME.test(line.line)) {
-      const level = classifyLogLine(line);
-      carry = level;
-      return level;
-    }
-    if (isStackContinuation(line.line)) {
-      return carry;
-    }
-    const level = classifyLogLine(line);
-    carry = level;
-    return level;
+    carry = effectiveLogLevel(line, carry);
+    return carry;
   });
 }
 
@@ -111,7 +105,7 @@ export function parseLogLine(
     {
       kind: "raw",
       text,
-      level: rawLevel ?? classifyLogLine(line),
+      level: rawLevel ?? effectiveLogLevel(line),
     },
   ];
 }

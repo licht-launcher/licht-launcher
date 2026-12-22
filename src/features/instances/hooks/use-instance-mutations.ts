@@ -8,6 +8,10 @@ import {
   openInstanceFolder,
   renameInstance,
 } from "@/api/commands";
+import {
+  contentUpdatesKey,
+  instanceContentKey,
+} from "@/features/instances/lib/content-query";
 import { VERSIONS_QUERY_KEY } from "@/features/instances/lib/versions-query";
 import { friendlyError, messageOf } from "@/lib/errors";
 
@@ -26,10 +30,12 @@ function reportError(error: unknown, target: Target) {
 export function useInstanceMutations({
   beginInstall,
   endInstall,
+  clearFolderLog,
   clearActionFor,
 }: {
   beginInstall: (folder: string, versionId: string | null) => void;
   endInstall: (folder: string, versionId: string | null) => void;
+  clearFolderLog: (folder: string) => void;
   /** Closes the rename or delete dialog when it is about `folder`. */
   clearActionFor: (folder: string) => void;
 }) {
@@ -56,7 +62,20 @@ export function useInstanceMutations({
 
   const remove = useMutation({
     mutationFn: (input: Target) => deleteInstance(input.folder),
-    onSuccess: (_result, input) => refreshInstances(input),
+    onSuccess: (_result, input) => {
+      // A new instance can reuse this folder immediately after deletion.
+      const { folder } = input;
+      queryClient.removeQueries({
+        queryKey: instanceContentKey(folder),
+        exact: true,
+      });
+      queryClient.removeQueries({
+        queryKey: contentUpdatesKey(folder),
+        exact: true,
+      });
+      clearFolderLog(folder);
+      return refreshInstances(input);
+    },
     onError: reportError,
   });
 

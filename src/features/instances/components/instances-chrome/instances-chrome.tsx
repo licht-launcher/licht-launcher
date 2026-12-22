@@ -183,6 +183,7 @@ export function InstancesChrome({ children }: { children: ReactNode }) {
     useInstanceMutations({
       beginInstall,
       endInstall,
+      clearFolderLog,
       clearActionFor: dialogs.clearActionFor,
     });
 
