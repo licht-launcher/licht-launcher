@@ -79,14 +79,23 @@
     "jsdom": "30.1.2",
     "tailwindcss": "4.3.3",
     "typescript": "7.0.2",
-    "vite": "8.3.4",
+    "vite": "8.3.7",
     "vitest": "5.0.3"
   },
   "pnpm": {
     "overrides": {
       "shadcn>zod": ">=4.6.6",
       "@shadcn/registry>zod": ">=4.6.6",
-      "@ts-morph/common>minimatch": ">=11.0.1"
+      "@ts-morph/common>minimatch": ">=11.0.1",
+      "cross-spawn@7.0.6": "7.1.1",
+      "semver@6.3.1": "6.3.2",
+      "semver@7.8.5": "7.8.6",
+      "ws@8.22.2": "8.23.0",
+      "mocha>serialize-javascript": "7.1.3",
+      "parse5@>=7 <8.1.1": "8.1.1",
+      "glob@10.5.0": "14.0.6",
+      "css-what@6.2.2": "8.1.0",
+      "@wdio/utils>@puppeteer/browsers": "3.3.3"
     }
   }
 }
