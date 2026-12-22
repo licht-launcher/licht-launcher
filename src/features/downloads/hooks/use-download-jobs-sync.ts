@@ -18,6 +18,9 @@ import { VERSIONS_QUERY_KEY } from "@/features/instances/lib/versions-query";
 import { friendlyError, messageOf } from "@/lib/errors";
 import type { DownloadJobSnapshot } from "@/lib/generated/DownloadJobSnapshot";
 
+// Only recent terminal IDs are needed to ignore duplicate notifications.
+const RECENT_FINISH_LIMIT = 64;
+
 function rememberActive(
   client: QueryClient,
   jobs: DownloadJobSnapshot[],
@@ -47,23 +50,31 @@ export function useDownloadJobsSync() {
   const queryClient = useQueryClient();
   const [ready, setReady] = useState(false);
   const [live, setLive] = useState(true);
-  const sequence = useRef(0);
-  const latest = useRef(
-    new Map<string, { sequence: number; snapshot: DownloadJobSnapshot }>(),
-  );
+  // Replay events only over the database read they raced with.
+  const duringRead = useRef<Map<string, DownloadJobSnapshot> | null>(null);
 
   useEffect(() => {
     let stopped = false;
+    const finished = new Map<string, DownloadJobSnapshot["status"]>();
     const subscriptions: Array<() => void> = [];
     async function subscribe() {
       const updated = await listen<DownloadJobSnapshot>(
         "download-job-updated",
         ({ payload }) => {
-          const previous = latest.current.get(payload.id)?.snapshot;
-          latest.current.set(payload.id, {
-            sequence: ++sequence.current,
-            snapshot: payload,
-          });
+          if (stopped) return;
+          const previous = queryClient
+            .getQueryData<DownloadJobSnapshot[]>(DOWNLOAD_JOBS_QUERY_KEY)
+            ?.find((job) => job.id === payload.id);
+          const previousStatus = previous?.status ?? finished.get(payload.id);
+          duringRead.current?.set(payload.id, payload);
+          finished.delete(payload.id);
+          if (isDownloadFinished(payload)) {
+            finished.set(payload.id, payload.status);
+            if (finished.size > RECENT_FINISH_LIMIT) {
+              const oldest = finished.keys().next();
+              if (!oldest.done) finished.delete(oldest.value);
+            }
+          }
           queryClient.setQueryData<DownloadJobSnapshot[]>(
             DOWNLOAD_JOBS_QUERY_KEY,
             (current) => replaceDownloadSnapshot(current, payload),
@@ -82,7 +93,7 @@ export function useDownloadJobsSync() {
           if (
             payload.instanceFolder !== null &&
             (isDownloadFinished(payload) || payload.status === "failed") &&
-            payload.status !== previous?.status
+            payload.status !== previousStatus
           ) {
             void queryClient.invalidateQueries({
               queryKey: instanceContentKey(payload.instanceFolder),
@@ -114,10 +125,31 @@ export function useDownloadJobsSync() {
       }
       subscriptions.push(updated);
       const invalidated = await listen("download-jobs-invalidated", () => {
-        latest.current.clear();
-        void queryClient.invalidateQueries({
-          queryKey: DOWNLOAD_JOBS_QUERY_KEY,
-        });
+        if (stopped) return;
+        finished.clear();
+        // Invalidation alone can reuse a pending initial read from before the gap.
+        const queue = { queryKey: DOWNLOAD_JOBS_QUERY_KEY };
+        if (queryClient.getQueryData(DOWNLOAD_JOBS_QUERY_KEY) === undefined) {
+          void queryClient.resetQueries(queue);
+        } else {
+          // Keep the current rows visible until the replacement read finishes.
+          void queryClient.invalidateQueries(queue);
+        }
+        // Missing events may include any instance or a Java installation.
+        for (const queryKey of [
+          ["instances"],
+          VERSIONS_QUERY_KEY,
+          ["instance-content"],
+          ["instance-content-updates"],
+          ["settings"],
+          ["runtime-java"],
+        ]) {
+          // A pre-gap read can otherwise mark stale data fresh, even for an
+          // inactive folder. Only queries with observers need a new read now.
+          void queryClient
+            .cancelQueries({ queryKey })
+            .then(() => queryClient.invalidateQueries({ queryKey }));
+        }
       });
       if (stopped) {
         invalidated();
@@ -130,7 +162,7 @@ export function useDownloadJobsSync() {
       if (stopped) return;
       for (const unsubscribe of subscriptions) unsubscribe();
       subscriptions.length = 0;
-      latest.current.clear();
+      finished.clear();
       setLive(false);
       setReady(true);
       toast.error(friendlyError(messageOf(error)), { id: "download-events" });
@@ -149,16 +181,21 @@ export function useDownloadJobsSync() {
     retry: false,
     staleTime: 1000,
     refetchInterval: live ? false : 1000,
-    queryFn: async () => {
-      const before = sequence.current;
-      const stored = await listDownloadJobs();
-      let result = stored.filter((job) => !isDownloadFinished(job));
-      for (const event of latest.current.values()) {
-        if (event.sequence > before)
-          result = replaceDownloadSnapshot(result, event.snapshot);
+    queryFn: async ({ signal }) => {
+      const updates = new Map<string, DownloadJobSnapshot>();
+      duringRead.current = updates;
+      try {
+        const stored = await listDownloadJobs();
+        signal.throwIfAborted();
+        let result = stored.filter((job) => !isDownloadFinished(job));
+        for (const snapshot of updates.values()) {
+          result = replaceDownloadSnapshot(result, snapshot);
+        }
+        rememberActive(queryClient, result, true);
+        return result;
+      } finally {
+        if (duringRead.current === updates) duringRead.current = null;
       }
-      rememberActive(queryClient, result, true);
-      return result;
     },
   });
 }
