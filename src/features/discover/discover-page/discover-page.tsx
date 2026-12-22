@@ -33,9 +33,12 @@ import { discoverPageStyles } from "./discover-page.styles";
 
 const MODRINTH_ONLY: readonly ModpackSource[] = ["modrinth"];
 
-function unavailableNotice(sources: readonly ModpackSource[]): string {
+function unavailableNotice(
+  sources: readonly ModpackSource[],
+  hasResults: boolean,
+): string {
   const names = sources.map((source) => SOURCE_LABELS[source]).join(" and ");
-  return `${names} results couldn't load right now. Showing the rest.`;
+  return `${names} results couldn't load right now. ${hasResults ? "Showing the rest." : "Try again later."}`;
 }
 
 function SearchInput({
@@ -112,7 +115,12 @@ export function DiscoverPage({
             onChange={(sort) => onFiltersChange({ ...filters, sort })}
           />
           <div className={discoverPageStyles.search}>
-            <SearchInput noun={noun} query={query} onSearch={onSearch} />
+            <SearchInput
+              key={kind}
+              noun={noun}
+              query={query}
+              onSearch={onSearch}
+            />
           </div>
         </div>
       </header>
@@ -165,6 +173,12 @@ export function DiscoverPage({
                 title={`Could not load ${noun}`}
                 description={friendlyError(messageOf(search.error))}
               />
+            ) : search.data.items.length === 0 && unavailable.length > 0 ? (
+              <EmptyState
+                icon={<TriangleAlertIcon />}
+                title="Search incomplete"
+                description={unavailableNotice(unavailable, false)}
+              />
             ) : search.data.items.length === 0 ? (
               <EmptyState
                 icon={<SearchXIcon />}
@@ -176,7 +190,7 @@ export function DiscoverPage({
                 {unavailable.length > 0 && (
                   <p role="status" className={discoverPageStyles.notice}>
                     <CircleAlertIcon aria-hidden />
-                    {unavailableNotice(unavailable)}
+                    {unavailableNotice(unavailable, true)}
                   </p>
                 )}
                 <ModpackList

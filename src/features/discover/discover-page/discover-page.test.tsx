@@ -450,6 +450,25 @@ describe("Discover page", () => {
     expect(searchCalls()).toHaveLength(before);
   });
 
+  it("reports a partial search when the available store has no matches", async () => {
+    mockSearch(() =>
+      Promise.resolve(
+        modpackSearchPage({
+          items: [],
+          pageCount: 0,
+          unavailableSources: ["curseforge"],
+        }),
+      ),
+    );
+    await renderAt("/discover/modpacks?q=magic");
+    const status = await screen.findByRole("status", {
+      name: "Search incomplete",
+    });
+    expect(status).toHaveTextContent("CurseForge");
+    expect(status).not.toHaveTextContent("Showing the rest");
+    expect(screen.queryByText("No modpacks found")).not.toBeInTheDocument();
+  });
+
   it("explains when nothing matches", async () => {
     mockSearch(() =>
       Promise.resolve(modpackSearchPage({ items: [], pageCount: 0 })),
@@ -471,6 +490,35 @@ describe("Discover page", () => {
     expect(error).toHaveTextContent(
       "The network request failed. Check your connection and try again.",
     );
+  });
+
+  it("drops pending input when switching between tabs with the same query", async () => {
+    mockSearch(() => Promise.resolve(modpackSearchPage()));
+    const { router } = await renderAt("/discover/modpacks");
+    const input = await screen.findByRole("searchbox", {
+      name: "Search modpacks",
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    fireEvent.change(input, { target: { value: "pending" } });
+    await act(async () => {
+      fireEvent.mouseDown(screen.getByRole("tab", { name: "Mods" }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(router.state.location.pathname).toBe("/discover/mods");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(350);
+    });
+    expect(screen.getByRole("searchbox", { name: "Search mods" })).toHaveValue(
+      "",
+    );
+    expect(router.state.location.search).toEqual({});
+    expect(searchCalls()).not.toContainEqual([
+      "search_projects",
+      expect.objectContaining({ query: "pending" }),
+    ]);
   });
 
   it("switches tabs to another kind, each keeping its own search", async () => {

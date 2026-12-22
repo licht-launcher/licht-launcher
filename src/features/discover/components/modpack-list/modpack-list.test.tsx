@@ -4,7 +4,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -101,6 +101,21 @@ describe("ModpackList", () => {
 
     const other = await renderManyAt("search:tech");
     expect(other.viewport.scrollTop).toBe(0);
+  });
+
+  it("refreshes relative dates while the same results stay open", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const updatedAt = "2026-10-01T10:00:00Z";
+    vi.setSystemTime(new Date(updatedAt));
+    await renderList({
+      items: [modpackListItem({ name: "Pack 0", updatedAt })],
+    });
+    expect(screen.getByText("Updated just now")).toBeVisible();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(screen.getByText("Updated 1 minute ago")).toBeVisible();
   });
 
   it("lists every result with its position", async () => {
