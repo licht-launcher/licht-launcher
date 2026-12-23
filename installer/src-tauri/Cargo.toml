@@ -1,0 +1,30 @@
+[package]
+name = "licht-installer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "licht_installer"
+
+[[bin]]
+name = "licht-installer"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "=2.7.1", features = [] }
+
+[dependencies]
+anyhow = "=1.0.104"
+serde = { version = "=1.0.229", features = ["derive"] }
+tauri = { version = "=2.12.1", features = [] }
+tempfile = "=3.27.0"
+thiserror = "=2.0.21"
+ts-rs = "=12.0.1"
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "=0.6.1"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

@@ -1,8 +1,10 @@
 /node_modules/
 /dist/
+/installer/dist/
 /coverage/
 /target/
 /src-tauri/gen/
+/installer/src-tauri/gen/
 *.tsbuildinfo
 /e2e/logs/
 

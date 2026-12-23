@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The installer window can call the installer commands and listen for its steps.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
